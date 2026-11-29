@@ -219,6 +219,7 @@ function show_infobox() {
         // own tab title, home-screen name and orange icon. Keep in sync with gui.release_label.
         if (location.pathname.indexOf("-uat/") >= 0 || location.search.replace("?", "").split("&").indexOf("uat=1") >= 0) {
             document.title = "Wordle UAT";
+            document.documentElement.classList.add("wordle-uat");  // (shows the loading screen's UAT badge)
             document.querySelector('meta[name="apple-mobile-web-app-title"]').content = "Wordle UAT";
             document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach(function (link) {
                 link.href = "favicon-uat.png?v=2";
@@ -1439,7 +1440,11 @@ height="720px"
             <img src="favicon.png?v=2" width="128" height="128" alt="" style="border-radius:28px">
             <div>Wordle &amp; Quordle</div>
         </div>
+        <!-- The orange "UAT" badge, where the menu draws it (gui.draw_release_badge: 16 points from the top
+             right, inside the safe area), shown only on the UAT site by the script in <head> (Alex, Nov 2026). -->
+        <div id="wordle-splash-uat" style="display:none;position:absolute;top:calc(16px + env(safe-area-inset-top));right:calc(16px + env(safe-area-inset-right));height:20px;line-height:20px;padding:0 6px;border-radius:6px;background:rgb(230,120,40);color:#eceff4;font:bold 12px -apple-system,Helvetica,sans-serif">UAT</div>
     </div>
+    <style>.wordle-uat #wordle-splash-uat { display: block !important; }</style>
 
     <div id="infobox">Alex is shuffling the letter tiles...</div>
 
