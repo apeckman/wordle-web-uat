@@ -976,7 +976,21 @@ function show_infobox() {
         // if anything looks wrong (the page paused while on screen, the game drawing nothing while on
         // screen, taps that never reached the game or hit nothing, the canvas moved or not filling the
         // window), notes what it found plus the changed rows around it, so one freeze answers what it was.
-        window.wordleRefit = 0;  // (counted up each time the page comes back: gui.watch refits)
+        // Repaint nudge (Dec 2026): the freeze looks like the screen no longer showing the game's new
+        // frames while it runs (hiding and showing the app brings them back). Changing the canvas's
+        // transform for one frame makes the browser composite it afresh, without moving it. Done after
+        // each canvas resize (gui.apply_web_canvas), when the page comes back into view, and on taps.
+        window.wordleRepaints = 0;
+        window.wordleRepaint = function () {
+            var canvas = document.getElementById("canvas");
+            if (!canvas) return;
+            window.wordleRepaints++;
+            canvas.style.transform = "translateZ(0)";
+            requestAnimationFrame(function () { canvas.style.transform = ""; });
+        };
+        document.addEventListener("touchend", function (event) {  // (after the tap, so nothing changes under it)
+            if (event.target && event.target.tagName === "CANVAS") setTimeout(window.wordleRepaint, 0);
+        }, { capture: true, passive: true });
         (function () {
             var key = "wordle " + location.pathname + " recorder", nativeFrame = window.requestAnimationFrame.bind(window);
             function mono() { return window.performance && performance.now ? performance.now() : Date.now(); }
@@ -984,9 +998,11 @@ function show_infobox() {
             function hms(ms) { return new Date(ms).toISOString().slice(11, 19); }
             var raf = 0;
             (function counted() { raf++; nativeFrame(counted); })();  // (the browser's own frames, not the timer-backed ones)
-            var ctaps = 0;
+            var ctaps = 0, otaps = 0, otarget = "";
             document.addEventListener("touchstart", function (event) {
-                if (event.target && event.target.tagName === "CANVAS") ctaps++;
+                var t = event.target;
+                if (t && t.tagName === "CANVAS") ctaps++;
+                else { otaps++; otarget = t ? (t.tagName || "?").toLowerCase() + (t.id ? "#" + t.id : "") : "?"; }
             }, { capture: true, passive: true });
             var previous = null;
             try { previous = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) {}
@@ -1000,12 +1016,13 @@ function show_infobox() {
                          cv: box ? [box.left, box.top, box.width, box.height].map(Math.round).join(",") : "-",
                          vp: [innerWidth, innerHeight, vv ? Math.round(vv.offsetTop) : 0, vv ? Math.round(vv.height) : 0,
                               vv ? vv.scale.toFixed(2) : "1", Math.round(scrollY)].join(","),
-                         o: navigator.onLine ? 1 : 0, mb: mem ? Math.round(mem.usedJSHeapSize / 1e6) : -1 };
+                         o: navigator.onLine ? 1 : 0, mb: mem ? Math.round(mem.usedJSHeapSize / 1e6) : -1,
+                         rb: window.wordleRebuilds || 0, rp: window.wordleRepaints || 0, ot: otaps, og: otarget };
             }
             function row(r, t0) {
                 return "+" + Math.round((r.w - t0) / 1000) + "s " + (r.v ? "shown" : "hidden") + (r.f ? "" : " nofocus") +
                        " raf" + r.r + " game" + r.b + " taps" + r.c + "/" + r.t + " hit" + r.h + " miss" + r.x + " " + r.s +
-                       (r.o ? "" : " offline");
+                       (r.o ? "" : " offline") + " resized" + (r.rb || 0) + (r.ot ? " elsewhere" + r.ot + "(" + r.og + ")" : "");
             }
             function analyse(list, what) {
                 if (!list || list.length < 2) return;
@@ -1037,6 +1054,10 @@ function show_infobox() {
                 var first = list[0], last = list[list.length - 1];
                 if (last.c - first.c - (last.t - first.t) >= 3)
                     found.push((last.c - first.c) + " taps on the canvas, the game got " + (last.t - first.t));
+                if ((last.ot || 0) - (first.ot || 0) >= 3)
+                    found.push(((last.ot || 0) - (first.ot || 0)) + " taps landed on " + last.og + ", not the game");
+                if ((last.rb || 0) > (first.rb || 0))
+                    context.push("canvas resized " + ((last.rb || 0) - (first.rb || 0)) + " times");
                 if (last.x - first.x >= 3)
                     found.push((last.x - first.x) + " taps hit nothing, " + (last.h - first.h) + " hit a target");
                 var c = list[list.length - 1].cv.split(","), v = list[list.length - 1].vp.split(",");
@@ -1136,7 +1157,6 @@ function show_infobox() {
             // and each time the page comes back into view (or gets focus, or is shown from the cache) the
             // loop is re-armed and the game fits its canvas afresh, which is what hiding and showing the app
             // did for Alex's freezes.
-            if (!off) backFrames();
             function rearm(why) {
                 if (off || !on()) return;
                 setTimeout(function () {
@@ -1147,12 +1167,11 @@ function show_infobox() {
                             py.resumeMainLoop();
                         }
                     } catch (e) { say("re-arm on " + why + " failed: " + e.message); }
-                    window.wordleRefit = (window.wordleRefit || 0) + 1;
+                    try { window.wordleRepaint(); } catch (e) {}
                 }, 200);
             }
             document.addEventListener("visibilitychange", function () { rearm("visible"); });
             window.addEventListener("pageshow", function () { rearm("pageshow"); });
-            window.addEventListener("focus", function () { rearm("focus"); });
             setInterval(function () { check("timer"); }, 500);
             document.addEventListener("touchstart", function () { check("a tap"); }, { capture: true, passive: true });
             document.addEventListener("mousedown", function () { check("a click"); }, true);
