@@ -215,6 +215,139 @@ function show_infobox() {
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="theme-color" content="#151924">
     <script>
+        // Page-shift heal (Dec 2026). What Alex's iPhone freezes were: his home-screen app's flight recorder
+        // (2026-12-03 21:27 UTC) showed the game drawing 5,280 frames while the page believed it was scrolled
+        // 1,080 px down ("canvas 0,-1079,402,811 vs window 402,812,1080,812,1.00,1080"), on a page that
+        // can't scroll at all, from before the game's first frame. Safari then treats the canvas as off
+        // screen: it stops showing new frames (the picture stays as it was) and taps land on the empty
+        // page under it, never on the game. Hiding and showing the app makes iOS line the page up again,
+        // which is why that always "fixed" it. The likely source is iOS bringing a home-screen app back
+        // with the scroll position it saved for it (once wrong, e.g. left over from the keyboard, every
+        // later launch got it again), so: (1) the browser is told never to restore a scroll position,
+        // (2) the page can't scroll (html overflow hidden, below), and (3) whenever the page is anywhere
+        // but at 0,0 with no text box in use, or a tap lands on the bare page instead of the game, it is
+        // put back at once: checked on scroll and viewport events, on every touch, on return to view and
+        // twice a second. Each time is noted for the server's log ("scroll-heal: ...", through the
+        // watchdog's notes), with whether it worked. ?noscrollheal=1 turns (3) off, for testing.
+        try { history.scrollRestoration = "manual"; } catch (e) {}
+        (function () {
+            var opened = Date.now(), off = /[?&]noscrollheal=1/.test(location.search);
+            var noted = 0, healedAt = -1e9, heals = 0, pending = null, bareTaps = 0, failed = 0;
+            window.wordleScrollHeals = 0;
+            function typing() {  // a text box in use: iOS moves the page for the keyboard, leave it alone
+                var a = document.activeElement, tag = a && a.tagName;
+                return !!a && (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || a.isContentEditable);
+            }
+            function where() {
+                var vv = window.visualViewport;
+                return { x: window.scrollX || 0, y: window.scrollY || 0,
+                         vx: vv ? vv.offsetLeft : 0, vy: vv ? vv.offsetTop : 0,
+                         px: vv ? vv.pageLeft : 0, py: vv ? vv.pageTop : 0, scale: vv ? vv.scale : 1 };
+            }
+            function shifted() {
+                var w = where();
+                if (Math.abs(w.scale - 1) > 0.01) return false;  // (zoomed by the player: not this)
+                return Math.abs(w.x) > 0.5 || Math.abs(w.y) > 0.5 || Math.abs(w.vx) > 0.5 || Math.abs(w.vy) > 0.5 ||
+                       Math.abs(w.px) > 0.5 || Math.abs(w.py) > 0.5;
+            }
+            function describe() {
+                var w = where(), canvas = document.getElementById("canvas"), box = canvas ? canvas.getBoundingClientRect() : null,
+                    a = document.activeElement, nav = null, doc = document.documentElement;
+                try { nav = performance.getEntriesByType("navigation")[0]; } catch (e) {}
+                function n(v) { return Math.round(v); }
+                return "scroll " + n(w.x) + "," + n(w.y) + ", viewport " + n(w.vx) + "," + n(w.vy) + " page " + n(w.px) + "," + n(w.py) +
+                       ", canvas " + (box ? [box.left, box.top, box.width, box.height].map(n).join(",") : "-") +
+                       ", window " + innerWidth + "x" + innerHeight + ", page size " + doc.scrollWidth + "x" + doc.scrollHeight +
+                       ", focus " + (a ? (a.tagName || "?").toLowerCase() + (a.id ? "#" + a.id : "") : "none") +
+                       ", " + (window.wordleBeat ? "game frames " + window.wordleBeat : "still loading") +
+                       ", " + Math.round((Date.now() - opened) / 1000) + " s after the page opened" +
+                       ", opened by " + (nav ? nav.type : "?") + ", history " + history.length;
+            }
+            function say(text) {
+                if (noted >= 8) return;
+                noted++;
+                try { window.wordleWatchNote(text); } catch (e) {}  // (the watchdog's notes, defined further down)
+            }
+            function put_back(hard) {
+                try { window.scrollTo(0, 0); } catch (e) {}
+                try { document.documentElement.scrollTop = 0; document.documentElement.scrollLeft = 0; } catch (e) {}
+                try { document.body.scrollTop = 0; document.body.scrollLeft = 0; } catch (e) {}
+                if (hard) {
+                    // Scrolling "to where it already is" can be ignored, so go via 1 px; and a changed
+                    // viewport tag makes iOS work the page's position and size out afresh.
+                    try { window.scrollTo(0, 1); window.scrollTo(0, 0); } catch (e) {}
+                    try {
+                        var meta = document.querySelector('meta[name="viewport"]'), content = meta && meta.content;
+                        if (meta) {
+                            meta.content = content + ", maximum-scale=1.0";
+                            setTimeout(function () { meta.content = content; }, 60);
+                        }
+                    } catch (e) {}
+                }
+                try { window.wordleRepaint(); } catch (e) {}  // (and have the canvas shown afresh)
+            }
+            function heal(why, force) {
+                if (off || pending || typing()) return;
+                var bad = shifted();
+                if (!bad && !force) return;
+                var now = Date.now();
+                if (failed >= 6 && now - healedAt < 10000) return;  // (it isn't helping: only now and then)
+                var before = describe(), hard = force || now - healedAt < 5000;
+                healedAt = now;
+                heals++;
+                window.wordleScrollHeals = heals;
+                put_back(hard);
+                pending = setTimeout(function () {
+                    pending = null;
+                    var still = shifted();
+                    failed = still ? failed + 1 : 0;
+                    if (still && !hard) {  // the plain way didn't do it: once more, the hard way
+                        put_back(true);
+                        pending = setTimeout(function () {
+                            pending = null;
+                            say("scroll-heal (" + why + "): the page was shifted (" + before + "); " +
+                                (shifted() ? "STILL shifted after both tries: " + describe() : "back in place on the second try"));
+                        }, 300);
+                        return;
+                    }
+                    say("scroll-heal (" + why + "): " + (bad ? "the page was shifted (" : "taps were landing beside the game (") + before + "); " +
+                        (still ? "STILL shifted: " + describe() : bad ? "back in place" : "page lined up afresh"));
+                }, 250);
+            }
+            window.wordleScrollHeal = heal;
+            function check(why) { return function () { heal(why, false); }; }
+            window.addEventListener("scroll", check("scroll"), { capture: true, passive: true });
+            if (window.visualViewport) {
+                window.visualViewport.addEventListener("scroll", check("viewport scroll"));
+                window.visualViewport.addEventListener("resize", check("viewport resize"));
+            }
+            window.addEventListener("pageshow", check("pageshow"));
+            document.addEventListener("visibilitychange", check("visibility"));
+            document.addEventListener("focusout", function () {  // the keyboard going away can leave the page shifted
+                setTimeout(check("keyboard closed"), 100);
+                setTimeout(check("keyboard closed"), 600);
+            }, true);
+            document.addEventListener("touchstart", function (event) {
+                heal("touch", false);
+                // A touch on the bare page (not the game, not a form or box on top of it) once the game
+                // is drawing: the canvas isn't where the finger is, whatever the numbers say.
+                var t = event.target;
+                if (window.wordleBeat && (t === document.documentElement || t === document.body) && !window.wordleInactive) {
+                    var canvas = document.getElementById("canvas"), box = canvas && canvas.getBoundingClientRect(),
+                        touch = event.touches && event.touches[0];
+                    // (a touch beside a canvas that doesn't fill a window of another shape is fine)
+                    var onCanvas = box && touch && touch.clientX >= box.left && touch.clientX <= box.right &&
+                                   touch.clientY >= box.top && touch.clientY <= box.bottom;
+                    if (onCanvas || shifted()) {
+                        bareTaps++;
+                        if (Date.now() - healedAt > 1500) heal("tap " + bareTaps + " on the bare page", true);
+                    }
+                }
+            }, { capture: true, passive: true });
+            setInterval(check("timer"), 500);
+        })();
+    </script>
+    <script>
         // The UAT (testing) site runs the same files as prod; label it by its address so it gets its
         // own tab title, home-screen name and orange icon. Keep in sync with gui.release_label.
         if (location.pathname.indexOf("-uat/") >= 0 || location.search.replace("?", "").split("&").indexOf("uat=1") >= 0) {
@@ -290,6 +423,9 @@ function show_infobox() {
         canvas.emscripten:focus, canvas.emscripten:focus-visible {
             outline: none;
         }
+
+        /* The page itself never scrolls: only the game's canvas is on it (see "Page-shift heal" above). */
+        html { overflow: hidden; }
 
         body {
             font-family: arial;
