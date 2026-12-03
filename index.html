@@ -891,7 +891,20 @@ function show_infobox() {
                 events.push(clock(Date.now() - late) + " " + what + (late >= 2000 ? " (handled " + Math.round(late / 1000) + " s late)" : ""));
                 events = events.slice(-8);
             }
+            // (Dec 2026: Alex's freezes come 3-20 s after the first frame, and the 13:46 one on Dec 3 had no
+            // game frames, no timers and no note at all, as if the browser took the page out of view while it
+            // stayed on his screen. So for its first 2 minutes the page notes each of these events, with the
+            // game frames so far: the log then shows what the browser thought around a freeze.)
+            var early = 0;
+            function earlyNote(what) {
+                if (mono() > 120000 || early >= 12) return;
+                early++;
+                note("early event: " + what + " at " + (mono() / 1000).toFixed(1) + " s (game frames " +
+                     (window.wordleBeat || 0) + ")");
+            }
             function shown(event) {
+                earlyNote(event.type === "visibilitychange" ? document.visibilityState :
+                          event.type + (event.persisted ? " (from cache)" : ""));
                 window.wordleShownAt = mono();
                 if (event.type === "pagehide" || document.visibilityState !== "visible") hiddenAt = Date.now();
                 seen(event.type === "visibilitychange" ? document.visibilityState :
@@ -901,7 +914,7 @@ function show_infobox() {
             window.addEventListener("pageshow", shown);
             window.addEventListener("pagehide", shown);
             ["focus", "blur", "online", "offline"].forEach(function (name) {
-                window.addEventListener(name, function (event) { seen(name, event); });
+                window.addEventListener(name, function (event) { seen(name, event); earlyNote(name); });
             });
             ["freeze", "resume"].forEach(function (name) {  // (Chrome's page lifecycle; Safari has none)
                 document.addEventListener(name, function (event) { seen(name, event); });
@@ -933,6 +946,12 @@ function show_infobox() {
                              (window.wordleLastTap || "none") + "; events: " + (events.join(", ") || "none") + ")");
                     }, 1500);
                 }
+                // The wall clock moved on 4+ s more than the page's own clock while on screen: the page's
+                // clock stopped with it (the device slept, or the browser suspended the page in view).
+                if (shownAt && on() && (wall - wallAt) - (now - monoAt) > 4000)
+                    note("the page's own clock stopped for " + Math.round(((wall - wallAt) - (now - monoAt)) / 1000) +
+                         " s while on screen, from " + clock(wallAt) + " (game frames " + (window.wordleBeat || 0) +
+                         "; events: " + (events.join(", ") || "none") + ")");
                 if (raf !== rafSeen || !on()) {
                     rafSeen = raf;
                     rafAt = now;
