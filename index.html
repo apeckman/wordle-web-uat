@@ -802,21 +802,37 @@ function show_infobox() {
                      "no frames for " + before.stalled + " s" : "page blocked") + "; open " +
                      (before.age != null ? before.age + " s" : "?") + ", " + drawn + "; " +
                      Math.round((now - before.at) / 1000) + " s before this load), then was reloaded or closed");
+            } else if (before && before.frames > 0 && now - before.at < 30 * 60 * 1000 &&
+                       (before.hidQuiet >= 3 || before.canvas - before.game >= 3 || before.misses >= 3)) {
+                // (Dec 2026: Alex's freezes end with the app quit from the app switcher, which hides the
+                // page first, so the record above never saw it stuck. This one says how the page was left.)
+                note("the page before this one was left looking stuck (open " + before.age + " s, " + before.frames +
+                     " frames; last game frame " + (before.hidQuiet || 0) + " s before it was hidden; " +
+                     (before.canvas || 0) + " taps on the game, " + (before.game || 0) + " reached it, " +
+                     (before.misses || 0) + " hit nothing; " + Math.round((now - before.at) / 1000) +
+                     " s before this load)");
             } else if (before && before.closed && !(before.frames > 0) && before.age >= 15 && now - before.at < 30 * 60 * 1000) {
                 note("the page before this one was closed or reloaded while still loading, after " + before.age + " s");
             }
             var start = mono(), beat = -1, beatAt = start, tick = start, wasOn = on(), stalled = false, taps = -1,
-                tapsAt = start, tapsNoted = -Infinity, touches = [];
+                tapsAt = start, tapsNoted = -Infinity, touches = [], canvasTaps = 0, hidQuiet = 0;
             function alive(closed) {
-                write(aliveKey, { at: Date.now(), on: on(), closed: closed,
+                write(aliveKey, { at: Date.now(), on: on(), closed: closed, hidQuiet: hidQuiet, canvas: canvasTaps,
+                                  game: window.wordleTaps || 0, misses: window.wordleMisses || 0,
                                   stalled: stalled ? Math.round((mono() - beatAt) / 1000) : 0,
                                   age: Math.round(mono() / 1000), frames: window.wordleBeat || 0,
                                   quiet: Math.round((mono() - beatAt) / 1000) });
             }
             document.addEventListener("touchstart", function (event) {
-                if (event.target && event.target.tagName === "CANVAS") touches.push(mono());  // (taps on the game)
+                if (event.target && event.target.tagName === "CANVAS") {  // (taps on the game)
+                    touches.push(mono());
+                    canvasTaps++;
+                }
             }, { capture: true, passive: true });
             function back() {  // (hidden time doesn't count: frames and timers stop in the background)
+                // (how long the game had drawn nothing when the page went out of view: kept for the next page)
+                hidQuiet = document.visibilityState === "visible" ? 0 :
+                    (wasOn && window.wordleBeat === beat ? Math.round((mono() - beatAt) / 1000) : 0);
                 beatAt = tick = mono();
                 wasOn = on();
                 alive(false);
