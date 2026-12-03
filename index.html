@@ -221,9 +221,8 @@ function show_infobox() {
         // can't scroll at all, from before the game's first frame. Safari then treats the canvas as off
         // screen: it stops showing new frames (the picture stays as it was) and taps land on the empty
         // page under it, never on the game. Hiding and showing the app makes iOS line the page up again,
-        // which is why that always "fixed" it. The likely source is iOS bringing a home-screen app back
-        // with the scroll position it saved for it (once wrong, e.g. left over from the keyboard, every
-        // later launch got it again), so: (1) the browser is told never to restore a scroll position,
+        // which is why that always "fixed" it. The source is pygbag's own loader (see (0) below), so:
+        // (0) scripts can't scroll the page, (1) the browser is told never to restore a scroll position,
         // (2) the page can't scroll (html overflow hidden, below), and (3) whenever the page is anywhere
         // but at 0,0 with no text box in use, or a tap lands on the bare page instead of the game, it is
         // put back at once: checked on scroll and viewport events, on every touch, on return to view and
@@ -232,6 +231,22 @@ function show_infobox() {
         try { history.scrollRestoration = "manual"; } catch (e) {}
         (function () {
             var opened = Date.now(), off = /[?&]noscrollheal=1/.test(location.search);
+            // Where the 1,080 comes from (found 2026-12-03 by watching the game load in iOS Safari): pygbag's
+            // loader (pythons.js) does window.scrollTo({left: 0, top: 1080}) 1 ms after it starts, "to hide
+            // the mobile browser's address bar". On this page, which can't scroll, iOS takes it for a moment
+            // and puts it back, but in the home-screen app it sometimes stays. So (0) the page refuses to
+            // be scrolled anywhere but 0,0 by script at all (this script runs before pygbag's, which is
+            // a module and so waits for the page), and the heal below stays as the safety net.
+            var nativeScrollTo = window.scrollTo.bind(window);
+            window.wordleScrollsRefused = 0;
+            if (!off) {
+                window.scrollTo = window.scroll = function (a, b) {
+                    var left = a && typeof a === "object" ? a.left : a, top = a && typeof a === "object" ? a.top : b;
+                    if ((+left || 0) !== 0 || (+top || 0) !== 0) { window.wordleScrollsRefused++; return; }
+                    return nativeScrollTo(0, 0);
+                };
+                window.scrollBy = function () { window.wordleScrollsRefused++; };
+            }
             var noted = 0, healedAt = -1e9, heals = 0, pending = null, bareTaps = 0, failed = 0;
             window.wordleScrollHeals = 0;
             function typing() {  // a text box in use: iOS moves the page for the keyboard, leave it alone
@@ -261,7 +276,8 @@ function show_infobox() {
                        ", focus " + (a ? (a.tagName || "?").toLowerCase() + (a.id ? "#" + a.id : "") : "none") +
                        ", " + (window.wordleBeat ? "game frames " + window.wordleBeat : "still loading") +
                        ", " + Math.round((Date.now() - opened) / 1000) + " s after the page opened" +
-                       ", opened by " + (nav ? nav.type : "?") + ", history " + history.length;
+                       ", opened by " + (nav ? nav.type : "?") + ", history " + history.length +
+                       ", scrolls refused " + window.wordleScrollsRefused;
             }
             function say(text) {
                 if (noted >= 8) return;
@@ -269,13 +285,13 @@ function show_infobox() {
                 try { window.wordleWatchNote(text); } catch (e) {}  // (the watchdog's notes, defined further down)
             }
             function put_back(hard) {
-                try { window.scrollTo(0, 0); } catch (e) {}
+                try { nativeScrollTo(0, 0); } catch (e) {}
                 try { document.documentElement.scrollTop = 0; document.documentElement.scrollLeft = 0; } catch (e) {}
                 try { document.body.scrollTop = 0; document.body.scrollLeft = 0; } catch (e) {}
                 if (hard) {
                     // Scrolling "to where it already is" can be ignored, so go via 1 px; and a changed
                     // viewport tag makes iOS work the page's position and size out afresh.
-                    try { window.scrollTo(0, 1); window.scrollTo(0, 0); } catch (e) {}
+                    try { nativeScrollTo(0, 1); nativeScrollTo(0, 0); } catch (e) {}
                     try {
                         var meta = document.querySelector('meta[name="viewport"]'), content = meta && meta.content;
                         if (meta) {
