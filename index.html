@@ -976,7 +976,7 @@ function show_infobox() {
         // if anything looks wrong (the page paused while on screen, the game drawing nothing while on
         // screen, taps that never reached the game or hit nothing, the canvas moved or not filling the
         // window), notes what it found plus the changed rows around it, so one freeze answers what it was.
-        window.wordleRefit = false;
+        window.wordleRefit = 0;  // (counted up each time the page comes back: gui.watch refits)
         (function () {
             var key = "wordle " + location.pathname + " recorder", nativeFrame = window.requestAnimationFrame.bind(window);
             function mono() { return window.performance && performance.now ? performance.now() : Date.now(); }
@@ -1146,7 +1146,7 @@ function show_infobox() {
                             py.resumeMainLoop();
                         }
                     } catch (e) { say("re-arm on " + why + " failed: " + e.message); }
-                    window.wordleRefit = true;
+                    window.wordleRefit = (window.wordleRefit || 0) + 1;
                 }, 200);
             }
             document.addEventListener("visibilitychange", function () { rearm("visible"); });
