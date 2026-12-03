@@ -967,6 +967,107 @@ function show_infobox() {
             }, 1000);
         })();
 
+        // Flight recorder (Dec 2026, after several rounds of freeze notes that each missed the freeze): once a
+        // second the page writes what it can see to localStorage (kept across a quit or reload): the wall and
+        // page clocks, visibility and focus, the browser's animation frames, the game's frames, taps on the
+        // canvas, taps the game got, taps that hit a target or nothing, the game's screen, the canvas box
+        // against the window and visual viewport, scroll, online, and memory where the browser tells it.
+        // When the page comes back into view, and when the next page opens, it reads the record back and,
+        // if anything looks wrong (the page paused while on screen, the game drawing nothing while on
+        // screen, taps that never reached the game or hit nothing, the canvas moved or not filling the
+        // window), notes what it found plus the changed rows around it, so one freeze answers what it was.
+        window.wordleRefit = false;
+        (function () {
+            var key = "wordle " + location.pathname + " recorder", nativeFrame = window.requestAnimationFrame.bind(window);
+            function mono() { return window.performance && performance.now ? performance.now() : Date.now(); }
+            function say(text) { try { window.wordleWatchNote(text); } catch (e) {} }
+            function hms(ms) { return new Date(ms).toISOString().slice(11, 19); }
+            var raf = 0;
+            (function counted() { raf++; nativeFrame(counted); })();  // (the browser's own frames, not the timer-backed ones)
+            var ctaps = 0;
+            document.addEventListener("touchstart", function (event) {
+                if (event.target && event.target.tagName === "CANVAS") ctaps++;
+            }, { capture: true, passive: true });
+            var previous = null;
+            try { previous = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) {}
+            var recs = [], from = 0, since = Date.now();
+            function sample() {
+                var canvas = document.getElementById("canvas"), box = canvas ? canvas.getBoundingClientRect() : null,
+                    vv = window.visualViewport, mem = window.performance && performance.memory;
+                return { w: Date.now(), m: Math.round(mono()), v: document.visibilityState === "visible" ? 1 : 0,
+                         f: document.hasFocus() ? 1 : 0, r: raf, b: window.wordleBeat || 0, t: window.wordleTaps || 0,
+                         c: ctaps, h: window.wordleHits || 0, x: window.wordleMisses || 0, s: String(window.wordleScene || ""),
+                         cv: box ? [box.left, box.top, box.width, box.height].map(Math.round).join(",") : "-",
+                         vp: [innerWidth, innerHeight, vv ? Math.round(vv.offsetTop) : 0, vv ? Math.round(vv.height) : 0,
+                              vv ? vv.scale.toFixed(2) : "1", Math.round(scrollY)].join(","),
+                         o: navigator.onLine ? 1 : 0, mb: mem ? Math.round(mem.usedJSHeapSize / 1e6) : -1 };
+            }
+            function row(r, t0) {
+                return "+" + Math.round((r.w - t0) / 1000) + "s " + (r.v ? "shown" : "hidden") + (r.f ? "" : " nofocus") +
+                       " raf" + r.r + " game" + r.b + " taps" + r.c + "/" + r.t + " hit" + r.h + " miss" + r.x + " " + r.s +
+                       (r.o ? "" : " offline");
+            }
+            function analyse(list, what) {
+                if (!list || list.length < 2) return;
+                var found = [], context = [], marks = {};  // (context: only told alongside something wrong)
+                for (var i = 1; i < list.length; i++) {
+                    var a = list[i - 1], b = list[i];
+                    if (b.w - a.w > 3000 && a.v) {
+                        found.push("paused " + Math.round((b.w - a.w) / 1000) + " s on screen at " + hms(a.w) + " (page clock " +
+                                   Math.round((b.m - a.m) / 1000) + " s, back " + (b.v ? "shown" : "hidden") + ")");
+                        marks[i - 1] = marks[i] = 1;
+                    }
+                    if (a.cv !== b.cv || a.vp !== b.vp) {
+                        context.push("canvas " + a.cv + " -> " + b.cv + ", window " + a.vp + " -> " + b.vp + " at " + hms(b.w));
+                        marks[i] = 1;
+                    }
+                }
+                for (var j = 0; j < list.length; ) {  // the game drawing nothing for 3+ s while shown
+                    var k = j;
+                    while (k + 1 < list.length && list[k + 1].v && list[j].v && list[k + 1].b === list[j].b) k++;
+                    if (list[j].v && list[k].w - list[j].w >= 3000 && list[j].b > 0) {
+                        found.push("no game frame for " + Math.round((list[k].w - list[j].w) / 1000) + " s on screen from " +
+                                   hms(list[j].w) + " (browser frames " + (list[k].r - list[j].r) + ", canvas taps " +
+                                   (list[k].c - list[j].c) + ", game taps " + (list[k].t - list[j].t) + ")");
+                        marks[j] = marks[k] = 1;
+                    }
+                    j = k + 1;
+                }
+                var first = list[0], last = list[list.length - 1];
+                if (last.c - first.c - (last.t - first.t) >= 3)
+                    found.push((last.c - first.c) + " taps on the canvas, the game got " + (last.t - first.t));
+                if (last.x - first.x >= 3)
+                    found.push((last.x - first.x) + " taps hit nothing, " + (last.h - first.h) + " hit a target");
+                var c = list[list.length - 1].cv.split(","), v = list[list.length - 1].vp.split(",");
+                if (c.length === 4 && (Math.abs(c[0]) > 2 || Math.abs(c[1]) > 2 || Math.abs(c[2] - v[0]) > 2 || Math.abs(c[3] - v[1]) > 2))
+                    context.push("canvas " + list[list.length - 1].cv + " vs window " + list[list.length - 1].vp);
+                if (!found.length) return;
+                found = found.slice(0, 4).concat(context.slice(-2));
+                say("recorder, " + what + " (" + hms(first.w) + "-" + hms(last.w) + ", mem " + last.mb + " MB): " + found.join("; "));
+                var rows = [], keep = {};
+                Object.keys(marks).forEach(function (i) { i = +i; keep[i - 1] = keep[i] = keep[i + 1] = 1; });
+                if (!Object.keys(marks).length) { keep[0] = 1; keep[list.length - 1] = 1; }
+                for (var n = 0; n < list.length; n++) if (keep[n]) rows.push(row(list[n], first.w));
+                for (var p = 0; p < rows.length && p < 24; p += 3) say("recorder rows: " + rows.slice(p, p + 3).join(" | "));
+            }
+            if (previous && previous.recs && Date.now() - previous.at < 30 * 60 * 1000)
+                analyse(previous.recs.slice(-90), "the page before this one");
+            var wasShown = document.visibilityState === "visible";
+            document.addEventListener("visibilitychange", function () {
+                var shown = document.visibilityState === "visible";
+                if (shown && !wasShown) {
+                    analyse(recs.slice(from), "this page before it was hidden");
+                    from = recs.length;
+                }
+                wasShown = shown;
+            });
+            setInterval(function () {
+                recs.push(sample());
+                if (recs.length > 150) { recs.shift(); from = Math.max(0, from - 1); }
+                try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), since: since, recs: recs.slice(-90) })); } catch (e) {}
+            }, 1000);
+        })();
+
         // Self-heal (Nov 2026): Alex's iPhone stopped the game a few seconds after it started, until the app
         // was hidden and shown again, which restarts the browser's animation frames and with them pygbag's
         // loop (each game frame runs from one). So when the game draws nothing for 2 s while the page is on
@@ -1030,6 +1131,27 @@ function show_infobox() {
                     }
                 }, 3000);
             }
+            // (Dec 2026) Don't wait for a stall: every animation frame is backed by a timer from the start,
+            // and each time the page comes back into view (or gets focus, or is shown from the cache) the
+            // loop is re-armed and the game fits its canvas afresh, which is what hiding and showing the app
+            // did for Alex's freezes.
+            if (!off) backFrames();
+            function rearm(why) {
+                if (off || !on()) return;
+                setTimeout(function () {
+                    try {
+                        var py = window.python;
+                        if (py && typeof py.pauseMainLoop === "function" && typeof py.resumeMainLoop === "function" && window.wordleBeat > 0) {
+                            py.pauseMainLoop();
+                            py.resumeMainLoop();
+                        }
+                    } catch (e) { say("re-arm on " + why + " failed: " + e.message); }
+                    window.wordleRefit = true;
+                }, 200);
+            }
+            document.addEventListener("visibilitychange", function () { rearm("visible"); });
+            window.addEventListener("pageshow", function () { rearm("pageshow"); });
+            window.addEventListener("focus", function () { rearm("focus"); });
             setInterval(function () { check("timer"); }, 500);
             document.addEventListener("touchstart", function () { check("a tap"); }, { capture: true, passive: true });
             document.addEventListener("mousedown", function () { check("a click"); }, true);
