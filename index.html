@@ -1012,6 +1012,7 @@ function show_infobox() {
                 var found = [], context = [], marks = {};  // (context: only told alongside something wrong)
                 for (var i = 1; i < list.length; i++) {
                     var a = list[i - 1], b = list[i];
+                    if (!(a.b > 0)) continue;  // (still loading: compiling Python holds the page up for seconds)
                     if (b.w - a.w > 3000 && a.v) {
                         found.push("paused " + Math.round((b.w - a.w) / 1000) + " s on screen at " + hms(a.w) + " (page clock " +
                                    Math.round((b.m - a.m) / 1000) + " s, back " + (b.v ? "shown" : "hidden") + ")");
