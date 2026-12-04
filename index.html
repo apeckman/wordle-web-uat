@@ -587,22 +587,23 @@ function show_infobox() {
         function wordleMakeSpareFrame() {
             try { if (!wordleSpareFrame && document.body) wordleSpareFrame = wordleNewFrame(); } catch (e) {}
         }
-        function wordleFreshShare() {
+        function wordleFrameShare(frame) {
+            // Share from this hidden frame (a new one if none), or null if it can't.
             try {
-                var frame = wordleSpareFrame || wordleNewFrame();
-                wordleSpareFrame = null;
+                frame = frame || wordleNewFrame();
                 var nav = frame.contentWindow && frame.contentWindow.navigator;
                 if (!nav || !nav.share) { frame.remove(); return null; }
                 return { share: function (data) { return nav.share(data); }, done: function () {
                     setTimeout(function () { frame.remove(); }, 1000); } };
             } catch (e) { return null; }
         }
-        function wordleShareText(text) {
-            // The share sheet (Messages, Mail, WhatsApp...) wherever the browser has one: phones, Safari
-            // and Edge on computers, Chrome on Windows and newer Macs. Otherwise (Firefox, say) copy it.
-            var canShare = navigator.share && (!navigator.canShare || navigator.canShare({ text: text }));
-            if (!canShare) { wordleCopy(text); return; }
-            var via = wordleSharePending ? wordleFreshShare() : null;
+        function wordleFreshShare() {
+            var frame = wordleSpareFrame;
+            wordleSpareFrame = null;
+            return wordleFrameShare(frame);
+        }
+        function wordleStartShare(text, via) {
+            // Open the share sheet, from the page itself or (via) a hidden frame; copy if it's refused.
             var attempt;
             try {
                 attempt = via ? via.share({ text: text }) : navigator.share({ text: text });
@@ -619,6 +620,32 @@ function show_infobox() {
             }).then(function () {
                 if (via) via.done(); else wordleSharePending = false;
             });
+        }
+        function wordleShareText(text, mouse) {
+            // The share sheet (Messages, Mail, WhatsApp...) wherever the browser has one: phones, Safari
+            // and Edge on computers, Chrome on Windows and newer Macs. Otherwise (Firefox, say) copy it.
+            var canShare = navigator.share && (!navigator.canShare || navigator.canShare({ text: text }));
+            if (!canShare) { wordleCopy(text); return; }
+            if (!wordleSharePending) { wordleStartShare(text, null); return; }
+            if (!mouse) { wordleStartShare(text, wordleFreshShare()); return; }
+            // A click on a computer while the last share window is still open: the click closes it, so
+            // wait for it to answer and share from the page itself, like the first share, by the pointer
+            // (from a frame, a later share window sometimes opened in the wrong place: Alex, Dec 2026). A
+            // click's go-ahead lasts a few seconds. The spare frame, which got this click's go-ahead too,
+            // is kept for a share window that doesn't answer in time.
+            var spare = wordleSpareFrame, started = Date.now();
+            wordleSpareFrame = null;
+            wordleMakeSpareFrame();
+            (function wait() {
+                if (!wordleSharePending) {
+                    if (spare) spare.remove();
+                    wordleStartShare(text, null);
+                } else if (Date.now() - started >= 1500) {
+                    wordleStartShare(text, wordleFrameShare(spare));
+                } else {
+                    setTimeout(wait, 40);
+                }
+            })();
         }
 
         function wordleShareAt(clientX, clientY) {
@@ -704,9 +731,9 @@ function show_infobox() {
             var down = wordleShareDown;
             wordleShareDown = null;
             if (Date.now() - wordleTouchHandled < 1000) return;  // the same tap, already shared
-            if (down && wordleOnTarget(down, event.clientX, event.clientY)) { wordleShareText(down[4]); return; }
+            if (down && wordleOnTarget(down, event.clientX, event.clientY)) { wordleShareText(down[4], true); return; }
             var text = wordleShareAt(event.clientX, event.clientY);
-            if (text !== null) wordleShareText(text);
+            if (text !== null) wordleShareText(text, true);
         }, true);
         document.addEventListener("mousedown", function (event) {
             wordleSayDown = wordleTargetHit(window.wordleSayTargets, event.clientX, event.clientY);
