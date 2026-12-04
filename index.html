@@ -805,6 +805,17 @@ function show_infobox() {
         window.addEventListener("online", function () { window.wordleWoke = true; });
         window.addEventListener("focus", function () { window.wordleWoke = true; });  // (a computer: back to this window)
 
+        // Mouse wheel and trackpad: add up the browser's own amounts in CSS pixels (gui.py poll_wheel
+        // takes them each frame), since SDL rounds them to whole 100-pixel steps, which made scrolling
+        // on a computer jumpy. Pinch-zoom (ctrl + wheel) and sideways swipes are left out.
+        window.wordleWheel = 0;
+        window.addEventListener("wheel", function (e) {
+            if (e.ctrlKey) return;
+            var d = e.deltaY;
+            if (e.deltaMode === 1) d *= 16; else if (e.deltaMode === 2) d *= window.innerHeight;
+            if (isFinite(d)) window.wordleWheel += d;
+        }, {passive: true, capture: true});
+
         // Each screen's address after the # (gui.py address() / route_step): a reload opens the same
         // screen, and the browser's Back goes to the screen before. Safari and Chrome skip, on Back,
         // the entry a page was on when it added one outside a tap, and the game sees taps a frame
