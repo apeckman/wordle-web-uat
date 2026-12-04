@@ -572,13 +572,25 @@ function show_infobox() {
         // (after sending in Messages, say): every later share is then refused until a reload. So if
         // the last share is still unanswered, share from a fresh hidden frame (each page has its own
         // share slot; it's the same site, so it counts as the same tap) and only copy if that fails.
-        var wordleSharePending = false;
+        // The frame is made ahead of the next tap (wordleSpareFrame): a browser hands a tap's go-ahead
+        // only to the frames already on the page, so Chrome refused a frame made during the click, and on
+        // a computer a second Share clicked while the first share sheet was still open only copied (Dec 2026).
+        var wordleSharePending = false, wordleSpareFrame = null;
+        function wordleNewFrame() {
+            var frame = document.createElement("iframe");
+            frame.setAttribute("aria-hidden", "true");
+            frame.setAttribute("tabindex", "-1");
+            frame.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;pointer-events:none";
+            document.body.appendChild(frame);
+            return frame;
+        }
+        function wordleMakeSpareFrame() {
+            try { if (!wordleSpareFrame && document.body) wordleSpareFrame = wordleNewFrame(); } catch (e) {}
+        }
         function wordleFreshShare() {
             try {
-                var frame = document.createElement("iframe");
-                frame.setAttribute("aria-hidden", "true");
-                frame.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;pointer-events:none";
-                document.body.appendChild(frame);
+                var frame = wordleSpareFrame || wordleNewFrame();
+                wordleSpareFrame = null;
                 var nav = frame.contentWindow && frame.contentWindow.navigator;
                 if (!nav || !nav.share) { frame.remove(); return null; }
                 return { share: function (data) { return nav.share(data); }, done: function () {
@@ -598,6 +610,7 @@ function show_infobox() {
                 attempt = Promise.reject(e);
             }
             if (!via) wordleSharePending = true;
+            wordleMakeSpareFrame();  // (ready for a share tapped before this one is answered)
             attempt.then(function () {
                 window.wordleShareStatus = "shared";
             }, function (error) {
