@@ -364,6 +364,20 @@ function show_infobox() {
         })();
     </script>
     <script>
+        // Browser and system shortcuts (Dec 2026, Alex: Cmd+` didn't switch between Safari windows while
+        // the game was the tab in front). The game's SDL layer listens to every key on the page and cancels
+        // what it takes: every keypress, every keyup and any key with Ctrl held, so Safari treated Cmd+` as
+        // used up and never cycled its windows (Ctrl+R and the like were blocked the same way). The game
+        // ignores Cmd and Ctrl keys anyway (gui.py handle_key), so they never reach SDL: this listener is
+        // on the window, in the capture phase and added before pygbag's, so it runs first and stops them.
+        // Key releases still go through, so SDL never thinks a key is held down.
+        ["keydown", "keypress"].forEach(function (type) {
+            window.addEventListener(type, function (event) {
+                if (event.metaKey || event.ctrlKey) event.stopImmediatePropagation();
+            }, true);
+        });
+    </script>
+    <script>
         // The UAT (testing) site runs the same files as prod; label it by its address so it gets its
         // own tab title, home-screen name and orange icon. Keep in sync with gui.release_label.
         if (location.pathname.indexOf("-uat/") >= 0 || location.search.replace("?", "").split("&").indexOf("uat=1") >= 0) {
