@@ -112,6 +112,12 @@
              text-align: center; text-transform: uppercase; color: #fff; background: #787c7e; }
   .tl span.g { background: #2e9a5a; }
   .tl span.y { background: #c9a227; }
+  .mg { display: inline-grid; grid-template-columns: repeat(5, 9px); gap: 1px; vertical-align: middle; }
+  .mg span { width: 9px; height: 9px; border-radius: 2px; background: #787c7e; }
+  .mg span.b { background: #1b1d24; }
+  .mg span.v { background: #2e9a5a; }
+  .mg span.r { background: #e67828; }
+  .mg span.x { background: #c0392b; }
   .won { color: var(--good); font-weight: 600; }
   .mark { font-size: 13px; margin: 0 6px 0 -2px; vertical-align: middle; }
   .lost { color: var(--bad); font-weight: 600; }
@@ -296,6 +302,11 @@
         <div class="row"><h2 class="grow">Daily puzzles</h2><span class="small">played on the puzzle's own day; bars: wins
           by guesses used</span></div>
         <div class="scroll" id="daily"></div>
+      </section>
+      <section class="card" id="minis-card" hidden>
+        <div class="row"><h2 class="grow">Mini crosswords</h2><span class="small">everyone who solved each mini; times
+          include solves with Check or Reveal</span></div>
+        <div class="scroll" id="minis"></div>
       </section>
     </div>
 
@@ -488,7 +499,10 @@
       tile(t.games, "games", num(t.daily_games) + " daily · " +
            num((t.games || 0) - (t.daily_games || 0) - (t.custom_games || 0)) + " practice · " + num(t.custom_games || 0) + " custom"),
       tile(t.sharing_players, "sharing with friends", num(t.friendships) + " friendship" + (t.friendships === 1 ? "" : "s"))
-    ].join("");
+    ].concat(t.mini_games == null ? [] : [  // (a server from before mini crosswords has no such numbers)
+      tile(t.mini_games, "minis solved", num(t.mini_players) + " player" + (t.mini_players === 1 ? "" : "s") + " · " +
+           num(t.minis_today) + " in the last day")
+    ]).join("");
     $("also").textContent = "Not counted as players: " + num(t.unplayed_players) + " device" +
       (t.unplayed_players === 1 ? "" : "s") + " that opened the game but never played or signed in. " +
       num(t.devices) + " devices in all" + (t.uat_games ? "; " + num(t.uat_games) + " games from the other site left out." : ".");
@@ -516,6 +530,15 @@
       ["Wins by guesses", function (r) { return distribution(r.guesses, r.mode); }, "wide"],
       ["Hinted %", function (r) { return num(r.hinted_percent, 1); }, "num"],
       ["Archive plays", "archive_plays", "num"]], s.daily_puzzles || [], 14, "No daily puzzles played yet.");
+
+    $("minis-card").hidden = !s.minis;
+    if (s.minis) shortTable("minis", [
+      ["#", "number", "num", "#"], ["Date", "day"], ["Solved by", "players", "num"],
+      ["On the day", "on_day", "num"],
+      ["Average time", function (r) { return clock(r.avg_ms); }, "num"],
+      ["Best time", function (r) { return clock(r.best_ms); }, "num"],
+      ["Used help", function (r) { return num(r.helped) + (r.players ? " (" + Math.round(100 * r.helped / r.players) + "%)" : ""); }, "num"]],
+      s.minis, 14, "No minis solved yet.");
 
     shortTable("words", [
       ["Word", function (r) { return "<span class='word'>" + esc(r.word) + "</span>"; }],
@@ -573,7 +596,7 @@
   var sortKey = "active", sortUp = false, filter = "all";
   function active(p) {
     // When a player was last around: their last finished game or their devices' last visit.
-    return [p.last_played, p.last_seen, p.created].filter(Boolean).sort().pop() || null;
+    return [p.last_played, p.mini_last, p.last_seen, p.created].filter(Boolean).sort().pop() || null;
   }
   function chips(p) {
     return (p.account ? "<span class='pill'>account</span>" : "") +
@@ -618,6 +641,7 @@
       return num(p.games) + (p.games ? "<span class='sub2'>" + num(p.wordle_games) + " W · " + num(p.quordle_games) + " Q</span>" : "");
     }, "num"],
     ["Win %", "win_percent", function (p) { return num(p.win_percent); }, "num"],
+    ["Minis", "mini_games", function (p) { return p.mini_games == null ? "–" : num(p.mini_games); }, "num opt"],
     ["Hinted", "hinted_games", null, "num opt"], ["Unfinished", "in_progress", null, "num opt"],
     ["Friends", "friends", null, "num opt"], ["Devices", "devices", null, "num opt"],
     ["Last active", "active", function (p) { return ago(active(p)); }],
@@ -746,6 +770,71 @@
     if (g.mode === "w") return g.guesses.map(function (x, i) { return tiles(x, g.answers[0]) + mark(i); }).join("");
     return g.guesses.map(function (x, i) { return "<span class='word'>" + esc(x) + "</span>" + mark(i); }).join(" ");
   }
+  // ----- mini crosswords (mini.py): times, help and when; never a letter --------------------------
+  var MINI_EPOCH = Date.UTC(2026, 11, 24);  // Mini #1 (mini.py EPOCH, wordle.mini_day)
+  function miniToday() {
+    var d = new Date();
+    return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - MINI_EPOCH) / 86400000) + 1;
+  }
+  function miniDay(number) {
+    return new Date(MINI_EPOCH + (number - 1) * 86400000).toLocaleDateString([], { month: "short", day: "numeric", timeZone: "UTC" });
+  }
+  function clock(ms) {
+    if (ms == null) return "–";
+    var sec = Math.max(0, Math.floor(Number(ms) / 1000)), h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60;
+    var two = function (n) { return (n < 10 ? "0" : "") + n; };
+    return (h ? h + ":" + two(m) : m) + ":" + two(sec % 60);
+  }
+  function miniHelp(m) {
+    var parts = [];
+    if (m.checks) parts.push(m.checks + " check" + (m.checks === 1 ? "" : "s"));
+    if (m.reveals) parts.push(m.reveals + " square" + (m.reveals === 1 ? "" : "s") + " revealed");
+    return parts.length ? esc(parts.join(", ")) : "<span class='won'>none</span>";
+  }
+  function miniSquares(m) {
+    // The grid's shape with each square's mark: checked and right (green), revealed (orange), checked and
+    // wrong (red, only while in progress). Today's and later minis start blurred: the shape is a small spoiler.
+    var cells = String(m.marks || "").split("").map(function (c) {
+      return "<span class='" + ({ "#": "b", v: "v", r: "r", x: "x" }[c] || "") + "'></span>";
+    }).join("");
+    var grid = "<span class='mg' title='green: checked, orange: revealed'>" + cells + "</span>";
+    return m.number >= miniToday() ? "<span class='spoiler' title='Click to show'>" + grid + "</span>" : grid;
+  }
+  function miniStreaks(minis) {
+    // The game's rule (history.MiniStats): days in a row with that day's mini solved on its day.
+    var on = {}, best = 0, current = 0, t = miniToday();
+    minis.forEach(function (m) { if (m.on_day) on[m.number] = true; });
+    Object.keys(on).forEach(function (k) {
+      var n = Number(k);
+      if (!on[n - 1]) { var len = 1; while (on[n + len]) len++; best = Math.max(best, len); }
+    });
+    var n = on[t] ? t : t - 1;
+    while (on[n]) { current++; n--; }
+    return [current, best];
+  }
+  function miniCard(d) {
+    if (!d.minis) return "";  // (a server from before mini crosswords)
+    var minis = d.minis, playing = d.mini_progress || [], st = miniStreaks(minis);
+    var times = minis.map(function (m) { return m.ms; });
+    var clean = minis.filter(function (m) { return !m.checks && !m.reveals; }).length;
+    var tiles = [[minis.length, "solved"], [st[0], "current streak"], [st[1], "best streak"],
+      [times.length ? clock(Math.min.apply(null, times)) : "–", "best time"],
+      [times.length ? clock(times.reduce(function (a, b) { return a + b; }, 0) / times.length) : "–", "average"],
+      [clean, "without help"]];
+    return "<section class='card'><h2>Mini crosswords (" + minis.length + ")</h2><div class='tiles small'>" +
+      tiles.map(function (t) { return "<div class='tile'><div class='value'>" + esc(t[0]) + "</div><div class='label'>" + esc(t[1]) + "</div></div>"; }).join("") +
+      "</div>" + (playing.length ? "<p class='small'>In progress: " + playing.map(function (m) {
+        return "#" + esc(m.number) + " (" + clock(m.ms) + " so far, " + esc(m.filled) + " squares filled, started " + when(m.began) + ")";
+      }).join(" · ") + "</p>" : "") +
+      (minis.length ? "<div class='scroll'>" + table([
+        ["Finished", function (m) { return when(m.finished); }],
+        ["Mini", function (m) { return "#" + esc(m.number) + " <span class='sub2'>" + esc(miniDay(m.number)) + "</span>"; }],
+        ["Time", function (m) { return "<b>" + clock(m.ms) + "</b>"; }, "num"],
+        ["Help", miniHelp],
+        ["On the day", function (m) { return m.on_day ? "yes" : "archive"; }],
+        ["Squares", miniSquares],
+        ["From", "site"]], minis) + "</div>" : "<p class='small'>None solved yet.</p>") + "</section>";
+  }
   function gameName(g) {
     // A custom Wordle (a word from a friend's link) says whose word it was.
     if (g.custom) {
@@ -801,6 +890,7 @@
         p.name ? "Friends name: " + esc(p.name) : "Not sharing with friends", "Joined " + when(p.created),
         "Last seen " + when(p.last_seen), "Player id " + esc(p.id)].join(" · ") + "</p>" +
       "<div class='grid2'>" + modeStats(d.games, "w") + modeStats(d.games, "q") + "</div>" +
+      miniCard(d) +
       "<section class='card'><h2>In progress</h2>" + ((d.progress.length || d.practice.length) ? table([
         ["Game", function (g) { return (g.mode === "w" ? "Wordle" : "Quordle") + (g.daily != null ? " #" + g.daily : " practice"); }],
         ["Answer", function (g) { return answer(g.answers, g.daily); }],
