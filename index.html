@@ -174,6 +174,19 @@ const LOADING_LINES = [
     "Teaching the solver Alex's tricks...",
     "Alex is checking the dictionary...",
 ]
+// On Christmas Santa does the work (as many lines as above; the wordle-xmas class is set in <head>).
+const XMAS_LINES = [
+    "Santa is shuffling the letter tiles...",
+    "The elves are hiding today's words...",
+    "Rudolph is lighting the way...",
+    "Santa is checking the dictionary twice...",
+    "Hanging the lights...",
+    "Loading up the sleigh...",
+]
+function loading_text() {
+    const xmas = document.documentElement.classList.contains("wordle-xmas")
+    return (xmas ? XMAS_LINES : LOADING_LINES)[loading_line]
+}
 let loading_line = Math.floor(Math.random() * LOADING_LINES.length)
 let loading_timer = null
 
@@ -183,14 +196,14 @@ function rotate_loading_line() {
         return
     }
     loading_line = (loading_line + 1) % LOADING_LINES.length
-    infobox.innerText = LOADING_LINES[loading_line]
+    infobox.innerText = loading_text()
     show_infobox()
 }
 
 function show_infobox() {
     infobox.style.display = "block";
     if (loading_timer === null) {
-        infobox.innerText = LOADING_LINES[loading_line]
+        infobox.innerText = loading_text()
         loading_timer = setInterval(rotate_loading_line, 1600)
     }
 
@@ -388,6 +401,16 @@ function show_infobox() {
                 link.href = "favicon-uat.png?v=2";
             });
         }
+        // Christmas (the same days as gui.App.christmas): December 25 here, and on UAT's own address December 24
+        // and ?xmas=1. Dresses up the loading screen (see #wordle-splash).
+        (function () {
+            var today = new Date(), december = today.getMonth() === 11;
+            var uat = location.pathname.indexOf("/wordle-web-uat/") >= 0;
+            if (december && today.getDate() === 25 || uat && (december && today.getDate() === 24
+                    || location.search.replace("?", "").split("&").indexOf("xmas=1") >= 0)) {
+                document.documentElement.classList.add("wordle-xmas");
+            }
+        })();
     </script>
 
     <style>
@@ -1841,6 +1864,56 @@ height="720px"
     <style>.wordle-uat #wordle-splash-uat { display: block !important; }</style>
 
     <div id="infobox">Alex is shuffling the letter tiles...</div>
+
+    <!-- Christmas's loading screen: Santa's hat on the icon, lights along the top, falling snow. Only moves
+         and fades, which the browser animates by itself while Python is starting. It goes with the splash. -->
+    <style>
+        @keyframes wordle-snow { from { transform: translate(0, -5vh); } 50% { transform: translate(14px, 50vh); } to { transform: translate(0, 106vh); } }
+        @keyframes wordle-bulb { from { opacity: 1; } to { opacity: 0.25; } }
+        .wordle-flake { position: absolute; top: 0; border-radius: 50%; background: #f0f5fc; animation: wordle-snow linear infinite; }
+        .wordle-bulb { position: absolute; width: 9px; height: 13px; border-radius: 45% 45% 50% 50%; animation: wordle-bulb 0.9s ease-in-out infinite alternate; }
+    </style>
+    <script>
+        (function () {
+            if (!document.documentElement.classList.contains("wordle-xmas")) return;
+            try {
+                document.getElementById("infobox").innerText = "Santa is shuffling the letter tiles...";
+                var splash = document.getElementById("wordle-splash");
+                var add = function (name, style) {
+                    var piece = document.createElement("div");
+                    piece.className = name;
+                    piece.style.cssText = style;
+                    splash.insertBefore(piece, splash.firstChild);
+                    return piece;
+                };
+                for (var i = 0; i < 28; i++) {
+                    var size = 2 + i % 4 * 1.4, time = 7 + i * 37 % 60 / 10;
+                    add("wordle-flake", "left:" + (i * 61 % 100) + "%;width:" + size + "px;height:" + size + "px;opacity:"
+                        + (0.35 + i % 4 * 0.17) + ";animation-duration:" + time + "s;animation-delay:-" + (i * 17 % 70 / 10) + "s");
+                }
+                var colors = ["#ff4848", "#54dc6e", "#ffc840", "#58a0ff", "#ff82d2"];
+                for (var j = 0; j < 20; j++) {
+                    var t = (j % 5 + 0.5) / 5, color = colors[j % 5];
+                    add("wordle-bulb", "left:calc(" + (j * 5 + 2.5) + "% - 4px);top:calc(env(safe-area-inset-top) + "
+                        + (4 + 64 * t * (1 - t)) + "px);background:" + color + ";box-shadow:0 0 12px " + color
+                        + ";animation-delay:-" + (j % 2 * 0.9) + "s");
+                }
+                var icon = splash.querySelector('img[src^="favicon"]');
+                var holder = document.createElement("div");
+                holder.style.cssText = "position:relative;width:128px;height:128px";
+                icon.parentNode.insertBefore(holder, icon);
+                holder.appendChild(icon);
+                var hat = document.createElement("div");
+                hat.style.cssText = "position:absolute;left:-34px;top:-44px;width:104px;height:84px;transform:rotate(-20deg)";
+                hat.innerHTML = '<svg viewBox="0 0 52 42" width="104" height="84">'
+                    + '<path d="M16 30 Q17 12 29 7 Q41 8 42 30 Z" fill="#ce262c"/>'
+                    + '<path d="M30 7 Q14 8 7 30 L10 32 Q15 20 24 18 Z" fill="#a01822"/>'
+                    + '<circle cx="8" cy="32" r="5" fill="#f6f6fa"/>'
+                    + '<path d="M16 32 Q29 28 42 32" stroke="#f6f6fa" stroke-width="7.5" stroke-linecap="round" fill="none"/></svg>';
+                holder.appendChild(hat);
+            } catch (e) { /* the plain loading screen will do */ }
+        })();
+    </script>
 
     <div id=html></div>
 
