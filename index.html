@@ -1868,9 +1868,11 @@ height="720px"
     <!-- Christmas's loading screen: Santa's hat on the icon, lights along the top, falling snow. Only moves
          and fades, which the browser animates by itself while Python is starting. It goes with the splash. -->
     <style>
-        @keyframes wordle-snow { from { transform: translate(0, -5vh); } 50% { transform: translate(14px, 50vh); } to { transform: translate(0, 106vh); } }
+        @keyframes wordle-snow { from { transform: translate(0, -6vh) rotate(0deg); } 50% { transform: translate(18px, 50vh) rotate(90deg); } to { transform: translate(0, 106vh) rotate(180deg); } }
+        @keyframes wordle-snow-back { from { transform: translate(0, -6vh) rotate(0deg); } 50% { transform: translate(-18px, 50vh) rotate(-90deg); } to { transform: translate(0, 106vh) rotate(-180deg); } }
         @keyframes wordle-bulb { from { opacity: 1; } to { opacity: 0.25; } }
-        .wordle-flake { position: absolute; top: 0; border-radius: 50%; background: #f0f5fc; animation: wordle-snow linear infinite; }
+        .wordle-flake { position: absolute; top: 0; animation: wordle-snow linear infinite; }
+        .wordle-flake svg { display: block; width: 100%; height: 100%; }
         .wordle-bulb { position: absolute; width: 9px; height: 13px; border-radius: 45% 45% 50% 50%; animation: wordle-bulb 0.9s ease-in-out infinite alternate; }
     </style>
     <script>
@@ -1886,10 +1888,18 @@ height="720px"
                     splash.insertBefore(piece, splash.firstChild);
                     return piece;
                 };
-                for (var i = 0; i < 28; i++) {
-                    var size = 2 + i % 4 * 1.4, time = 7 + i * 37 % 60 / 10;
-                    add("wordle-flake", "left:" + (i * 61 % 100) + "%;width:" + size + "px;height:" + size + "px;opacity:"
-                        + (0.35 + i % 4 * 0.17) + ";animation-duration:" + time + "s;animation-delay:-" + (i * 17 % 70 / 10) + "s");
+                // Six-armed snowflakes: one arm drawn six times. Near ones are big, bright and quick, far ones
+                // small, dim and slow; the plainer arm keeps the small ones clear.
+                var arms = ["M0 0V-46M0 -28L-13 -41M0 -28L13 -41", "M0 0V-46M0 -30L-12 -42M0 -30L12 -42M0 -15L-11 -26M0 -15L11 -26",
+                            "M0 0V-46M0 -34L-9 -43M0 -34L9 -43M0 -20L-16 -30M0 -20L16 -30M-9 -15.6L9 -15.6"];
+                for (var i = 0; i < 26; i++) {
+                    var near = Math.pow((i % 13 + Math.random()) / 13, 1.6), size = 9 + 17 * near, time = 15 - 7 * near;
+                    var arm = arms[near < 0.4 ? 0 : 1 + i % 2], spokes = "";
+                    for (var k = 0; k < 6; k++) spokes += '<path d="' + arm + '" transform="rotate(' + k * 60 + ')"/>';
+                    add("wordle-flake", "left:" + ((i * 7 % 26 + Math.random()) / 26 * 100 - 2) + "%;width:" + size + "px;height:" + size
+                        + "px;opacity:" + (0.45 + 0.5 * near) + ";animation-duration:" + time + "s;animation-delay:-" + (i * 11 % 26 + Math.random()) / 26 * time + "s"
+                        + (i % 2 ? ";animation-name:wordle-snow-back" : "")).innerHTML = '<svg viewBox="-50 -50 100 100" fill="none" stroke="#f0f5fc" stroke-width="'
+                        + (10 - 4 * near) + '" stroke-linecap="round">' + spokes + "</svg>";
                 }
                 var colors = ["#ff4848", "#54dc6e", "#ffc840", "#58a0ff", "#ff82d2"];
                 for (var j = 0; j < 20; j++) {
