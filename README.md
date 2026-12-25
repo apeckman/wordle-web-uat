@@ -1,4 +1,4 @@
-# Wordle & Quordle (UAT)
+# Smart Alex (UAT)
 
 Play: https://apeckman.github.io/wordle-web-uat/
 
