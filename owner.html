@@ -918,15 +918,17 @@
     $("panel-games").innerHTML = gameRows(ofKind(kind));
   }
   function modeStats(games, mode) {
-    // (custom Wordles never count in a player's own stats, as in the game)
-    var mine = games.filter(function (g) { return g.mode === mode && !g.custom; }), daily = mine.filter(function (g) { return g.daily != null; });
+    // (custom Wordles never count in a player's own stats, as in the game; Last Word Standing has its own
+    // numbers there, so it gets its own tile here instead of counting as Wordle practice: Dec 2026)
+    var mine = games.filter(function (g) { return g.mode === mode && !g.custom && !g.extra; }), daily = mine.filter(function (g) { return g.daily != null; });
+    var last = mode === "w" ? games.filter(function (g) { return g.extra; }) : [];
     var wins = mine.filter(function (g) { return g.won; }), dist = {};
     wins.forEach(function (g) { dist[g.guesses.length] = (dist[g.guesses.length] || 0) + 1; });
     var st = streaks(daily);
     return "<div class='card'><h2>" + (mode === "w" ? "Wordle" : "Quordle") + "</h2><div class='tiles small'>" + [
       [mine.length, "played"], [mine.length ? Math.round(100 * wins.length / mine.length) + "%" : "–", "won"],
       [st[0], "current streak"], [st[1], "best streak"], [daily.length, "daily"], [mine.length - daily.length, "practice"]
-    ].map(function (t) { return "<div class='tile'><div class='value'>" + esc(t[0]) + "</div><div class='label'>" + esc(t[1]) + "</div></div>"; }).join("") +
+    ].concat(last.length ? [[last.filter(function (g) { return g.won; }).length + " of " + last.length, "Last Word Standing won"]] : []).map(function (t) { return "<div class='tile'><div class='value'>" + esc(t[0]) + "</div><div class='label'>" + esc(t[1]) + "</div></div>"; }).join("") +
       "</div><div class='small'>Wins by guesses: " + distribution(dist, mode) + "</div></div>";
   }
   var openId = null;  // the player whose panel is open (or loading)
@@ -947,7 +949,11 @@
     panelGames = d.games.concat((d.minis || []).map(function (m) { m.mini = true; return m; })).sort(function (a, b) {
       return new Date(b.finished) - new Date(a.finished);
     });
-    var unfinished = d.progress.concat(d.practice, (d.mini_progress || []).map(function (m) { m.mini = true; return m; }));
+    // Custom Wordles and the Last Word Standing game in progress too (Dec 2026: the Players table's
+    // Unfinished count had them, so a player could show "2" over "Nothing unfinished"). An older database
+    // function sends neither list.
+    var unfinished = d.progress.concat(d.practice, d.custom_progress || [], d.extra_progress || [],
+                                       (d.mini_progress || []).map(function (m) { m.mini = true; return m; }));
     $("panel").innerHTML =
       "<header><h1>" + esc(label(p)) + "</h1><button id='close'>Close</button></header>" +
       "<p class='small'>" + [p.account ? "Account: " + esc(p.email || "yes") : "No account (one device)",
@@ -956,9 +962,11 @@
       "<div class='grid2'>" + modeStats(d.games, "w") + modeStats(d.games, "q") + miniStats(d) + "</div>" +
       "<section class='card'><h2>In progress</h2>" + (unfinished.length ? table([
         ["Game", function (g) {
-          return g.mini ? gameName(g) : (g.mode === "w" ? "Wordle" : "Quordle") + (g.daily != null ? " #" + g.daily : " practice");
+          return g.mini || g.custom || g.extra ? gameName(g)
+            : (g.mode === "w" ? "Wordle" : "Quordle") + (g.daily != null ? " #" + g.daily : " practice");
         }],
-        ["Answer", function (g) { return g.mini ? "" : answer(g.answers, g.daily); }],
+        // (Last Word Standing picks no word ahead: what's kept is only one of the words still possible)
+        ["Answer", function (g) { return g.mini ? "" : g.extra ? "<span class='small'>none picked</span>" : answer(g.answers, g.daily); }],
         ["Guesses so far", function (g) {
           return g.mini ? miniGrid(g) + " <span class='small'>" + num(g.filled) + " letters in, " + clock(g.ms) + " on the clock, " +
             miniHelp(g) + "</span>" : hidden(guessList(g), g.daily);

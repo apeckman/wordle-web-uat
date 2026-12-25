@@ -63,7 +63,7 @@ self.addEventListener("message", (event) => {
         event.waitUntil((async () => {
             if (event.data.download) await update(CHECK_TIMEOUT).catch(() => null);
             const saved = await readActive().catch(() => null);
-            const running = client && pages.get(client);
+            const running = await pinned(client);
             if (port) port.postMessage({ running: running ? running.version : "", saved: saved ? saved.version : "" });
         })());
         return;
@@ -94,10 +94,7 @@ async function launch(updating, client) {
         if (!release) continue;
         const page = await (await caches.open(PREFIX + release.version)).match(here("index.html"));
         if (page) {
-            if (client) {
-                pages.set(client, release);
-                if (pages.size > 50) pages.delete(pages.keys().next().value);  // (the oldest)
-            }
+            if (client) await pin(client, release);
             return page;
         }
     }
@@ -105,9 +102,38 @@ async function launch(updating, client) {
 }
 
 // Which release each open page was served from (by client id), so its files come from that same
-// release even if a newer one finishes downloading while it loads. Lost if the browser stops the
-// worker; then the saved release is used, as before.
+// release even if a newer one finishes downloading while it loads. Kept in the META cache too, since
+// the browser stops an idle worker within seconds and an iPhone asks for the game's files some 10 s
+// into a launch: until Dec 2026 a worker restarted in between gave the old page the new game files.
+// (A browser that gives a launch no client id still gets the saved release.)
 const pages = new Map();
+const PAGE_KEY = here("sw-meta/page/");
+const PAGES_KEPT = 30;
+
+async function pin(client, release) {
+    pages.set(client, release);
+    if (pages.size > 50) pages.delete(pages.keys().next().value);  // (the oldest)
+    try {
+        const meta = await caches.open(META);
+        await meta.put(PAGE_KEY + client, new Response(JSON.stringify(release)));
+        const kept = (await meta.keys()).filter((request) => request.url.startsWith(PAGE_KEY));
+        for (const request of kept.slice(0, Math.max(0, kept.length - PAGES_KEPT))) await meta.delete(request);
+    } catch (e) { /* the pin in memory still serves this worker */ }
+}
+
+async function pinned(client) {
+    if (!client) return null;
+    if (!pages.has(client)) {
+        let release = null;
+        try {
+            const saved = await (await caches.open(META)).match(PAGE_KEY + client);
+            release = saved ? await saved.json() : null;
+        } catch (e) { /* no pin */ }
+        pages.set(client, release);  // (asked once per worker start, also when there is none)
+        if (pages.size > 50) pages.delete(pages.keys().next().value);
+    }
+    return pages.get(client);
+}
 
 // Save the latest release if it's new. Returns the release now saved (null if none is).
 async function update(timeout) {
@@ -181,7 +207,7 @@ async function sha256(buffer) {
 async function resource(request, url, client) {
     if (url.origin === location.origin && url.pathname.startsWith(SCOPE)) {
         const file = url.pathname.slice(SCOPE.length);
-        const active = (client && pages.get(client)) || (await readActive());
+        const active = (await pinned(client)) || (await readActive());
         if (active && file in active.files) {
             const saved = await (await caches.open(PREFIX + active.version)).match(here(file));
             if (saved) return saved;

@@ -228,6 +228,24 @@ function show_infobox() {
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="theme-color" content="#151924">
     <script>
+        // .../index.html is this same game, but every saved-data key is named by the address's path, so
+        // opened that way it was a second game with no saved games, stats or sign-in, and its invite links
+        // carried index.html on to friends (Dec 2026). Go to the folder's address, taking along anything
+        // saved under the long one that the folder's address doesn't have.
+        (function () {
+            var m = /^(.*\/)index\.html$/.exec(location.pathname);
+            if (!m) return;
+            try {
+                var from = "wordle " + location.pathname + " ", to = "wordle " + m[1] + " ", keys = [];
+                for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+                keys.forEach(function (key) {
+                    if (key.indexOf(from) !== 0) return;
+                    var plain = to + key.slice(from.length);
+                    if (localStorage.getItem(plain) === null) localStorage.setItem(plain, localStorage.getItem(key));
+                });
+            } catch (e) {}
+            location.replace(m[1] + location.search + location.hash);
+        })();
         // Page-shift heal (Dec 2026). What Alex's iPhone freezes were: his home-screen app's flight recorder
         // (2026-12-03 21:27 UTC) showed the game drawing 5,280 frames while the page believed it was scrolled
         // 1,080 px down ("canvas 0,-1079,402,811 vs window 402,812,1080,812,1.00,1080"), on a page that
@@ -742,8 +760,16 @@ function show_infobox() {
         // The button and its text are kept from when the finger went down: the game acts on that
         // (Make a Wordle's Send link then gives the next link a new id, so its text changes before the
         // finger lifts), and the text shared is the one that was on screen (UAT, Nov 2026).
+        // A tap on one of the page's own boxes (the sign-in form, the "Copy your result" box, the other-tab
+        // cover, the older-copy bar) is never a tap on the game's button under it: these listeners go by
+        // where the finger is, so a tap on the form's Email box over the Account screen's buttons added a
+        // spare history entry that the game stepped back off (Safari's flicker) (Dec 2026).
+        window.wordleOwnBox = function (event) {
+            var t = event && event.target;
+            return !!(t && t.closest && t.closest("#wordle-auth, #wordle-share-box, #wordle-other-tab, #wordle-old-tab"));
+        };
         document.addEventListener("touchstart", function (event) {
-            var touch = event.touches && event.touches[0];
+            var touch = wordleOwnBox(event) ? null : event.touches && event.touches[0];
             wordleTouchStart = touch ? wordleTargetHit(window.wordleShareTargets, touch.clientX, touch.clientY) : null;
             wordleSayStart = touch ? wordleTargetHit(window.wordleSayTargets, touch.clientX, touch.clientY) : null;
         }, { capture: true, passive: true });
@@ -762,18 +788,21 @@ function show_infobox() {
         // Mouse and trackpad.
         var wordleShareDown = null;  // the Share button the mouse went down on (as for touches above)
         document.addEventListener("mousedown", function (event) {
-            wordleShareDown = wordleTargetHit(window.wordleShareTargets, event.clientX, event.clientY);
+            wordleShareDown = wordleOwnBox(event) ? null
+                : wordleTargetHit(window.wordleShareTargets, event.clientX, event.clientY);
         }, true);
         document.addEventListener("click", function (event) {
             var down = wordleShareDown;
             wordleShareDown = null;
+            if (wordleOwnBox(event)) return;
             if (Date.now() - wordleTouchHandled < 1000) return;  // the same tap, already shared
             if (down && wordleOnTarget(down, event.clientX, event.clientY)) { wordleShareText(down[4], true); return; }
             var text = wordleShareAt(event.clientX, event.clientY);
             if (text !== null) wordleShareText(text, true);
         }, true);
         document.addEventListener("mousedown", function (event) {
-            wordleSayDown = wordleTargetHit(window.wordleSayTargets, event.clientX, event.clientY);
+            wordleSayDown = wordleOwnBox(event) ? null
+                : wordleTargetHit(window.wordleSayTargets, event.clientX, event.clientY);
         }, true);
         document.addEventListener("click", function (event) {
             var t = wordleSayDown;
@@ -945,12 +974,14 @@ function show_infobox() {
                 addSpare();  // (the game acts as the finger goes down, so anywhere it lifts)
             }
             document.addEventListener("touchstart", function (event) {
-                var touch = event.touches && event.touches[0];
+                var touch = wordleOwnBox(event) ? null : event.touches && event.touches[0];
                 navStart = touch ? onNav(touch.clientX, touch.clientY) : null;
             }, { capture: true, passive: true });
             document.addEventListener("touchend", function () { lifted(navStart); navStart = null; },
                                       { capture: true, passive: true });
-            document.addEventListener("mousedown", function (event) { navDown = onNav(event.clientX, event.clientY); }, true);
+            document.addEventListener("mousedown", function (event) {
+                navDown = wordleOwnBox(event) ? null : onNav(event.clientX, event.clientY);
+            }, true);
             document.addEventListener("mouseup", function () { lifted(navDown); navDown = null; }, true);
             document.addEventListener("keydown", function (event) {
                 var tag = event.target && event.target.tagName;
