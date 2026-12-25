@@ -564,8 +564,14 @@
       ["Used help", function (r) { return num(r.helped) + (r.players ? " (" + Math.round(100 * r.helped / r.players) + "%)" : ""); }, "num"]],
       s.minis, 14, "No crosswords played yet.");
 
+    // A word here may be today's answer (3 games is enough to list it): blurred like the answer itself,
+    // which the dailies' rows above name with their numbers.
+    var secret = {};
+    (s.daily_puzzles || []).forEach(function (r) {
+      if (spoils(r.daily)) (r.answers || []).forEach(function (w) { secret["w:" + String(w).toLowerCase()] = r.daily; });
+    });
     shortTable("words", [
-      ["Word", function (r) { return "<span class='word'>" + esc(r.word) + "</span>"; }],
+      ["Word", function (r) { return hidden("<span class='word'>" + esc(r.word) + "</span>", secret["w:" + String(r.word).toLowerCase()]); }],
       ["Game", function (r) { return modeName(r.mode); }], ["Games", "games", "num"],
       ["Solved %", function (r) { return num(r.solved_percent, 1); }, "num"],
       ["Avg guesses", function (r) { return num(r.avg_guesses_to_solve, 2); }, "num"],
@@ -799,7 +805,8 @@
   }
   function tiles(guess, answer) {
     var c = colors(guess, answer);
-    return "<span class='tl' title='" + esc(guess.toUpperCase()) + "'>" + guess.split("").map(function (ch, i) {
+    // (no title with the word on the row: a tooltip showed a blurred guess, today's answer included, in clear)
+    return "<span class='tl'>" + guess.split("").map(function (ch, i) {
       return "<span class='" + c[i] + "'>" + esc(ch) + "</span>";
     }).join("") + "</span>";
   }

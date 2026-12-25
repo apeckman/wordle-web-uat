@@ -52,8 +52,22 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(resource(request, url, event.clientId).catch(() => fetch(request)));
 });
 
-// The page sends what it downloaded on the first visit (before this worker could see it).
+// The page asks which release it is running and which one is saved (web/template.tmpl wordleAskWorker),
+// with `download` after saving the newest one: a page left open reloads for a new release only once
+// it's saved here, or the reload would open the old one again (Dec 2026).
+// It also sends what it downloaded on the first visit (before this worker could see it).
 self.addEventListener("message", (event) => {
+    if (event.data && event.data.release) {
+        const port = event.ports && event.ports[0];
+        const client = event.source && event.source.id;
+        event.waitUntil((async () => {
+            if (event.data.download) await update(CHECK_TIMEOUT).catch(() => null);
+            const saved = await readActive().catch(() => null);
+            const running = client && pages.get(client);
+            if (port) port.postMessage({ running: running ? running.version : "", saved: saved ? saved.version : "" });
+        })());
+        return;
+    }
     const urls = (event.data && event.data.cache) || [];
     event.waitUntil(Promise.all(urls.map(async (address) => {
         try {

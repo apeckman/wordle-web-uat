@@ -1426,7 +1426,32 @@ function show_infobox() {
         // reload_for_release: on the menu, nothing open or on its way). It can't loop: it only reloads
         // for a version newer than the one it loaded (after the reload that's the one it loads), and
         // only once per version (remembered in localStorage; no localStorage, no reload).
-        window.wordleRelease = { loaded: "", latest: "", at: 0 };
+        //
+        // With the offline worker (sw.js) a reload opens the release the worker has saved, and until Dec
+        // 2026 nothing asked it to save the new one first: the reload ran the old release again (the
+        // download only began with it, and a launch waits 2.5 s), and "once per version" then stopped any
+        // second try. So the page asks the worker which release it is running (the first version.json
+        // names the newest one, which a page opened while that downloads isn't running yet), has it
+        // download the new one (wordleAskWorker), and reloads only once the worker says it's saved.
+        window.wordleRelease = { loaded: "", latest: "", saved: "", fetching: false, asked: 0, at: 0 };
+
+        // Ask the worker which release this page runs and which it has saved; `download`: save the
+        // newest one first. Answers null with no worker, or one from before it answered (2 s).
+        function wordleAskWorker(download) {
+            var worker = navigator.serviceWorker && navigator.serviceWorker.controller;
+            if (!worker || !window.MessageChannel) return Promise.resolve(null);
+            return new Promise(function (done) {
+                var channel = new MessageChannel();
+                var timer = setTimeout(function () { done(null); }, download ? 90000 : 2000);
+                channel.port1.onmessage = function (event) { clearTimeout(timer); done(event.data || null); };
+                try {
+                    worker.postMessage({ release: true, download: !!download }, [channel.port2]);
+                } catch (e) {
+                    clearTimeout(timer);
+                    done(null);
+                }
+            });
+        }
 
         function wordleReleaseCheck() {
             var r = window.wordleRelease, now = Date.now();
@@ -1437,8 +1462,18 @@ function show_infobox() {
             }).then(function (release) {
                 var version = release && typeof release.version === "string" ? release.version : "";
                 if (!version) return;
-                if (!r.loaded) r.loaded = version;  // (the release this page is running)
-                else r.latest = version;
+                if (r.loaded) {
+                    r.latest = version;
+                    return;
+                }
+                return wordleAskWorker(false).then(function (answer) {
+                    if (r.loaded) return;
+                    // The release this page is running: what the worker served it from, else (no worker,
+                    // or it no longer knows) what the worker has saved, else the site's own files.
+                    r.loaded = (answer && (answer.running || answer.saved)) || version;
+                    r.saved = (answer && answer.saved) || "";
+                    if (r.loaded !== version) r.latest = version;
+                });
             }).catch(function () {});
         }
 
@@ -1448,9 +1483,24 @@ function show_infobox() {
         }
 
         function wordleReloadFor(version) {
-            var key = "wordle " + location.pathname + " reloaded for";
+            var key = "wordle " + location.pathname + " reloaded for", r = window.wordleRelease;
             try {
                 if (!version || localStorage.getItem(key) === version) return false;
+                if (navigator.serviceWorker && navigator.serviceWorker.controller && r.saved !== version) {
+                    // The worker hasn't saved it yet: a reload now would open the old release again. Have
+                    // it download and wait (the game asks again each quiet second; one download at a
+                    // time, and after one that didn't finish, a half-published release say, a minute's rest).
+                    if (!r.fetching && Date.now() - r.asked >= 60000) {
+                        r.fetching = true;
+                        wordleAskWorker(true).then(function (answer) {
+                            r.fetching = false;
+                            r.asked = Date.now();
+                            // (a worker from before it answered: reload as before, rather than never)
+                            r.saved = answer ? answer.saved || "" : version;
+                        });
+                    }
+                    return false;
+                }
                 localStorage.setItem(key, version);
             } catch (e) {
                 return false;
