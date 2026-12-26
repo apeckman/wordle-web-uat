@@ -9,7 +9,9 @@
   Stats across every player, for the game's owner only (published next to the game by
   web/build_web.py). The page itself is public, like the game, and holds no secrets: it signs you
   in with a password or a 6-digit emailed code, and the database's wordle_owner_stats() only answers users
-  listed in wordle.owners (server/schema.sql). Everyone else sees "not an owner" and no data.
+  listed in wordle.owners (server/schema.sql). Everyone else sees "not an owner" and no data. On the UAT
+  project any account counts as an owner (wordle.is_owner; Alex, Dec 2026: only he uses it).
+  The game's Account screen links here for the accounts that may open it.
 -->
 <style>
   :root {
@@ -201,9 +203,10 @@
 </head>
 <body>
 <main>
+  <p class="small" style="margin:0 0 14px"><a class="link" id="back-to-game" href="./">← Back to the game</a></p>
   <div id="signin" class="card signin" hidden>
     <h1 style="margin:0;font-size:20px">Smart Alex owner stats</h1>
-    <p class="muted" style="margin:0">Only for the game's owner. Sign in with the same email and password as this
+    <p class="muted" style="margin:0"><span id="signin-who">Only for the game's owner.</span> Sign in with the same email and password as this
       site's game (the UAT site and the real site have separate accounts), or get a 6-digit code by email.</p>
     <form id="signin-form" style="display:grid;gap:10px" autocomplete="on">
       <input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com" required
@@ -366,6 +369,7 @@
     document.querySelectorAll("h1").forEach(function (h) {
       h.insertAdjacentHTML("beforeend", " <span class='badge'>UAT</span>");
     });
+    $("signin-who").textContent = "Any UAT account can open this.";
     $("scope").textContent = "UAT project: only UAT test games (from the UAT site and local test builds).";
   }
 
