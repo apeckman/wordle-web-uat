@@ -429,9 +429,9 @@
   function answer(words, daily) {
     return hidden("<span class='word'>" + esc((words || []).join(" ")) + "</span>", daily);
   }
-  // The words UAT's holiday previews (?xmas=1, ?turkey=1) put in place of the day's real daily Wordle
-  // (daily.py CHRISTMAS_PREVIEW_WORD, THANKSGIVING_PREVIEW_WORD): they're saved as that day's game.
-  var STAND_INS = { merry: "?xmas=1", gravy: "?turkey=1" };
+  // The words UAT's holiday previews (?xmas=1, ?turkey=1, ?newyear=1) put in place of the day's real daily Wordle
+  // (daily.py CHRISTMAS_PREVIEW_WORD, THANKSGIVING_PREVIEW_WORD, NEW_YEAR_PREVIEW_WORD): they're saved as that day's game.
+  var STAND_INS = { merry: "?xmas=1", gravy: "?turkey=1", cheer: "?newyear=1" };
   function standIn(words, daily) {
     var by = UAT && daily != null && (words || []).length === 1 && STAND_INS[words[0]];
     return by ? " <span class='pill' title='The " + by + " preview puts this word in place of the day&#39;s real one'>preview word</span>" : "";

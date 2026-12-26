@@ -183,9 +183,27 @@ const XMAS_LINES = [
     "Hanging the lights...",
     "Loading up the sleigh...",
 ]
+// New Year's Eve (class wordle-nye) and New Year's Day (wordle-newyear), as many again.
+const NYE_LINES = [
+    "Polishing the ball...",
+    "Counting down with Alex...",
+    "Alex is blowing up the balloons...",
+    "Saving a good spot near the front...",
+    "Handing out the party hats...",
+    "Alex is setting the clock...",
+]
+const NEW_YEAR_LINES = [
+    "Alex is lighting the fireworks...",
+    "Sweeping up the confetti...",
+    "Alex's resolution: more green tiles...",
+    "Hanging up the new calendar...",
+    "Hiding the year's first words...",
+    "Alex is writing the wrong year on everything...",
+]
 function loading_text() {
-    const xmas = document.documentElement.classList.contains("wordle-xmas")
-    return (xmas ? XMAS_LINES : LOADING_LINES)[loading_line]
+    const on = document.documentElement.classList
+    return (on.contains("wordle-xmas") ? XMAS_LINES : on.contains("wordle-nye") ? NYE_LINES
+            : on.contains("wordle-newyear") ? NEW_YEAR_LINES : LOADING_LINES)[loading_line]
 }
 let loading_line = Math.floor(Math.random() * LOADING_LINES.length)
 let loading_timer = null
@@ -428,6 +446,20 @@ function show_infobox() {
                     || location.search.replace("?", "").split("&").indexOf("xmas=1") >= 0)) {
                 document.documentElement.classList.add("wordle-xmas");
             }
+        })();
+        // New Year's Eve and New Year's Day (the same days as gui.App.new_year): December 31 and January 1 here,
+        // and on UAT's own address any day with ?nye=1, ?nye=20 (midnight in 20 seconds) or ?newyear=1.
+        (function () {
+            var today = new Date(), on = document.documentElement.classList;
+            var asked = location.pathname.indexOf("/wordle-web-uat/") >= 0 ? location.search.replace("?", "&") + "&" : "";
+            if (/&(turkey|xmas)=1&/.test(asked)) return;
+            var pretend = asked.indexOf("&newyear=1&") >= 0 ? "wordle-newyear" : /&nye=[1-9]\d{0,4}&/.test(asked) ? "wordle-nye" : "";
+            if (pretend) {
+                on.remove("wordle-xmas");
+                on.add(pretend);
+            }
+            else if (today.getMonth() === 11 && today.getDate() === 31) on.add("wordle-nye");
+            else if (today.getMonth() === 0 && today.getDate() === 1) on.add("wordle-newyear");
         })();
     </script>
 
@@ -1880,6 +1912,11 @@ function show_infobox() {
             var d = new Date();
             return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
         }
+        // How long until midnight here, in ms (New Year's Eve's countdown, gui.ms_to_midnight).
+        function wordleToMidnight() {
+            var d = new Date();
+            return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d;
+        }
     </script>
 
     <script>
@@ -2001,6 +2038,86 @@ height="720px"
                     + '<path d="M30 7 Q14 8 7 30 L10 32 Q15 20 24 18 Z" fill="#a01822"/>'
                     + '<circle cx="8" cy="32" r="5" fill="#f6f6fa"/>'
                     + '<path d="M16 32 Q29 28 42 32" stroke="#f6f6fa" stroke-width="7.5" stroke-linecap="round" fill="none"/></svg>';
+                holder.appendChild(hat);
+            } catch (e) { /* the plain loading screen will do */ }
+        })();
+    </script>
+
+    <!-- New Year's loading screens, made the same way: gold lights and a party hat on both; on the Eve the ball
+         comes down its pole over and over, on the Day fireworks go off and confetti falls. -->
+    <style>
+        @keyframes wordle-drop { 0%, 8% { transform: translateY(0); } 78%, 100% { transform: translateY(150px); } }
+        @keyframes wordle-turn { from { background-position: 0 0, 0 0, 0 0; } to { background-position: 0 0, 26px 0, 0 0; } }
+        @keyframes wordle-star { from { opacity: 0.9; } to { opacity: 0.2; } }
+        @keyframes wordle-boom { 0% { transform: scale(0.05); opacity: 0; } 8% { opacity: 1; } 55% { opacity: 0.9; } 80%, 100% { transform: scale(1) translateY(14px); opacity: 0; } }
+        .wordle-star { position: absolute; border-radius: 50%; background: #e1e8ff; animation: wordle-star 1.6s ease-in-out infinite alternate; }
+        .wordle-boom { position: absolute; opacity: 0; animation: wordle-boom 2.8s ease-out infinite; }
+        .wordle-paper { position: absolute; top: 0; width: 7px; height: 11px; border-radius: 1px; animation: wordle-snow linear infinite; }
+    </style>
+    <script>
+        (function () {
+            var on = document.documentElement.classList, eve = on.contains("wordle-nye");
+            if (!eve && !on.contains("wordle-newyear")) return;
+            try {
+                document.getElementById("infobox").innerText = eve ? "Polishing the ball..." : "Alex is lighting the fireworks...";
+                var splash = document.getElementById("wordle-splash");
+                var add = function (name, style, html) {
+                    var piece = document.createElement("div");
+                    piece.className = name;
+                    piece.style.cssText = style;
+                    if (html) piece.innerHTML = html;
+                    splash.insertBefore(piece, splash.firstChild);
+                    return piece;
+                };
+                splash.style.background = "linear-gradient(#151924 35%, " + (eve ? "#3a2c60" : "#5c3068") + ")";
+                var i, k, colors = ["#ffce60", "#ff70a8", "#68d0ff", "#80e894", "#ba8aff"];
+                for (i = 0; i < 26; i++) {
+                    var dot = 1.5 + Math.random() * 2;
+                    add("wordle-star", "left:" + Math.random() * 100 + "%;top:" + Math.random() * 90 + "%;width:" + dot + "px;height:" + dot
+                        + "px;animation-delay:-" + Math.random() * 3 + "s");
+                }
+                if (eve) {
+                    // The ball on its pole, under the loading line.
+                    add("", "position:absolute;left:calc(50% - 1px);top:calc(50% + 84px);width:2px;height:196px;background:#70769c");
+                    add("", "position:absolute;left:calc(50% - 21px);top:calc(50% + 86px);width:42px;height:42px;border-radius:50%;"
+                        + "box-shadow:0 0 26px #a9bcff;background:radial-gradient(circle at 38% 32%, rgba(255,255,255,0.85), rgba(255,255,255,0) 46%),"
+                        + "repeating-linear-gradient(90deg, #7f9cf0 0 5px, #ffd680 5px 11px, #d5e2ff 11px 18px, #f0a6d2 18px 26px),#7f9cf0;"
+                        + "animation:wordle-drop 6s ease-in infinite, wordle-turn 1.4s linear infinite");
+                } else {
+                    var spots = [[16, 13], [78, 17], [48, 7], [14, 66], [82, 70], [50, 84]];
+                    for (i = 0; i < spots.length; i++) {
+                        var rays = "";
+                        for (k = 0; k < 16; k++) {
+                            rays += '<path d="M0 ' + (k % 2 ? -26 : -34) + 'V' + (k % 2 ? -34 : -47) + '" transform="rotate(' + k * 22.5 + ')"/>';
+                        }
+                        add("wordle-boom", "left:calc(" + spots[i][0] + "% - 75px);top:calc(" + spots[i][1] + "% - 75px);width:150px;height:150px;animation-delay:"
+                            + (i * 5 % 6) * 0.47 + "s", '<svg viewBox="-50 -50 100 100" fill="none" stroke="' + colors[i % 5]
+                            + '" stroke-width="2.6" stroke-linecap="round">' + rays + "</svg>");
+                    }
+                    for (i = 0; i < 22; i++) {
+                        var time = 7 + Math.random() * 6;
+                        add("wordle-paper", "left:" + (i + Math.random()) / 22 * 100 + "%;background:" + colors[i % 5] + ";animation-duration:" + time
+                            + "s;animation-delay:-" + Math.random() * time + "s" + (i % 2 ? ";animation-name:wordle-snow-back" : ""));
+                    }
+                }
+                var lamps = ["#ffce60", "#ffecbe", "#c4d6ff"];
+                for (var j = 0; j < 20; j++) {
+                    var t = (j % 5 + 0.5) / 5, lamp = lamps[j % 3];
+                    add("wordle-bulb", "left:calc(" + (j * 5 + 2.5) + "% - 4px);top:calc(env(safe-area-inset-top) + "
+                        + (4 + 64 * t * (1 - t)) + "px);background:" + lamp + ";box-shadow:0 0 12px " + lamp
+                        + ";animation-delay:-" + (j % 2 * 0.9) + "s");
+                }
+                var icon = splash.querySelector('img[src^="favicon"]');
+                var holder = document.createElement("div");
+                holder.style.cssText = "position:relative;width:128px;height:128px";
+                icon.parentNode.insertBefore(holder, icon);
+                holder.appendChild(icon);
+                var hat = document.createElement("div");
+                hat.style.cssText = "position:absolute;left:-24px;top:-62px;width:88px;height:96px;transform:rotate(-20deg)";
+                hat.innerHTML = '<svg viewBox="0 0 44 48" width="88" height="96"><path d="M8 42L22 8L36 42Z" fill="#404aa0"/>'
+                    + '<path d="M19.5 14.1L24.5 14.1L27.9 21.3L16.1 22.3ZM13.3 29.1L30.7 29.1L34 36.2L10 37.2Z" fill="#ffce60"/>'
+                    + '<path d="M8 42H36" stroke="#ff70a8" stroke-width="5" stroke-linecap="round" stroke-dasharray="0.1 5.6"/>'
+                    + '<path d="M22 1V15M15 8H29M17 3L27 13M27 3L17 13" stroke="#68d0ff" stroke-width="2" stroke-linecap="round"/></svg>';
                 holder.appendChild(hat);
             } catch (e) { /* the plain loading screen will do */ }
         })();
