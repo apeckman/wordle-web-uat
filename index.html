@@ -1,13 +1,13 @@
 <html lang="en-us"><script src="https://pygame-web.github.io/cdn/0.9.3/pythons.js" type=module id="site" data-python="python3.12" data-LINES=42 data-COLUMNS=132 data-os="vtx,gui" async defer>#<!--
 
 print("""
-Loading Smart Alex from web-app.apk
+Loading Can You Beat Alex? from web-app.apk
     Pygbag Version : 0.9.3
     Template Version : 0.9.3
     Python  : 3.12
     CDN URL : https://pygame-web.github.io/cdn/0.9.3/
     Screen  : 1280x720
-    Title   : Smart Alex
+    Title   : Can You Beat Alex?
     Folder  : web-app
     Authors : pgw
     SPDX-License-Identifier: cookiecutter.spdx
@@ -230,7 +230,7 @@ function show_infobox() {
 
 </script>
 
-    <title>Smart Alex</title>
+    <title>Can You Beat Alex?</title>
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -241,7 +241,7 @@ function show_infobox() {
     <!-- "?v=2": a new address so Safari drops the default (snake) icon it cached before ours existed. -->
     <link rel="icon" type="image/png" href="favicon.png?v=2">
     <link rel="apple-touch-icon" href="favicon.png?v=2">
-    <meta name="apple-mobile-web-app-title" content="Smart Alex">
+    <meta name="apple-mobile-web-app-title" content="Beat Alex">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="theme-color" content="#151924">
@@ -430,9 +430,9 @@ function show_infobox() {
         // The UAT (testing) site runs the same files as prod; label it by its address so it gets its
         // own tab title, home-screen name and orange icon. Keep in sync with gui.release_label.
         if (location.pathname.indexOf("-uat/") >= 0 || location.search.replace("?", "").split("&").indexOf("uat=1") >= 0) {
-            document.title = "Smart Alex UAT";
+            document.title = "Can You Beat Alex? UAT";
             document.documentElement.classList.add("wordle-uat");  // (shows the loading screen's UAT badge)
-            document.querySelector('meta[name="apple-mobile-web-app-title"]').content = "Smart Alex UAT";
+            document.querySelector('meta[name="apple-mobile-web-app-title"]').content = "Beat Alex UAT";
             document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach(function (link) {
                 link.href = "favicon-uat.png?v=2";
             });
@@ -863,7 +863,7 @@ function show_infobox() {
                 panel.style.cssText = "background:#212636;color:#eceff4;border-radius:16px;padding:22px;" +
                     "width:min(84vw,380px);text-align:center";
                 var title = document.createElement("div");
-                title.textContent = "Smart Alex is open in another tab";
+                title.textContent = "\u201cCan You Beat Alex?\u201d is open in another tab";
                 title.style.cssText = "font-weight:bold;font-size:18px;margin-bottom:8px";
                 var text = document.createElement("div");
                 text.textContent = "So your games stay in step, the game runs in one tab at a time.";
@@ -904,7 +904,7 @@ function show_infobox() {
                     "display:flex;gap:10px;align-items:center;touch-action:auto";
                 var text = document.createElement("div");
                 text.style.cssText = "flex:1";
-                text.textContent = "An older copy of Smart Alex is open in another tab or window. Close it, or it may " +
+                text.textContent = "An older copy of the game is open in another tab or window. Close it, or it may " +
                     "undo what you do here (like signing out).";
                 var close = document.createElement("button");
                 close.textContent = "OK";
@@ -1973,7 +1973,7 @@ height="720px"
         <!-- (icon and title just above the middle, where #infobox shows the loading line) -->
         <div style="position:absolute;left:0;right:0;bottom:calc(50% + 44px);display:flex;flex-direction:column;align-items:center;gap:16px;color:#eceff4;font:bold 28px -apple-system,Helvetica,sans-serif">
             <img src="favicon.png?v=2" width="128" height="128" alt="" style="border-radius:28px">
-            <div>Smart Alex</div>
+            <div>Can You Beat Alex?</div>
         </div>
         <!-- The orange "UAT" badge, where the menu draws it (gui.draw_release_badge: 16 points from the top
              right, inside the safe area), shown only on the UAT site by the script in <head> (Alex, Nov 2026). -->

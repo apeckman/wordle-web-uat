@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Smart Alex Owner Stats</title>
+<title>Can You Beat Alex? Owner Stats</title>
 <!--
   Stats across every player, for the game's owner only (published next to the game by
   web/build_web.py). The page itself is public, like the game, and holds no secrets: it signs you
@@ -204,7 +204,7 @@
 <main>
   <p class="small" style="margin:0 0 14px"><a class="link" id="back-to-game" href="./">← Back to the game</a></p>
   <div id="signin" class="card signin" hidden>
-    <h1 style="margin:0;font-size:20px">Smart Alex owner stats</h1>
+    <h1 style="margin:0;font-size:20px">Can You Beat Alex? owner stats</h1>
     <p class="muted" style="margin:0">Only for the game's owner. Sign in with the same email and password as this
       site's game (the UAT site and the real site have separate accounts), or get a 6-digit code by email.</p>
     <form id="signin-form" style="display:grid;gap:10px" autocomplete="on">
@@ -240,7 +240,7 @@
 
   <div id="dash" hidden>
     <header>
-      <h1>Smart Alex owner stats</h1>
+      <h1>Can You Beat Alex? owner stats</h1>
       <span class="small" id="updated"></span>
       <button id="refresh">Refresh</button>
       <button id="signout">Sign out</button>
@@ -364,7 +364,7 @@
   var db = window.supabase.createClient(URL, KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
   var $ = function (id) { return document.getElementById(id); };
   if (UAT) {
-    document.title = "Smart Alex UAT Owner Stats";
+    document.title = "Can You Beat Alex? UAT Owner Stats";
     document.querySelectorAll("h1").forEach(function (h) {
       h.insertAdjacentHTML("beforeend", " <span class='badge'>UAT</span>");
     });

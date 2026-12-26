@@ -1,4 +1,4 @@
-# Smart Alex (UAT)
+# Can You Beat Alex? (UAT)
 
 Play: https://apeckman.github.io/wordle-web-uat/
 
