@@ -2000,8 +2000,9 @@ height="720px"
             <div>Can You Beat Alex?</div>
         </div>
         <!-- The orange "UAT" badge, where the menu draws it (gui.draw_release_badge: 16 points from the top
-             right, inside the safe area), shown only on the UAT site by the script in <head> (Alex, Nov 2026). -->
-        <div id="wordle-splash-uat" style="display:none;position:absolute;top:calc(16px + env(safe-area-inset-top));right:calc(16px + env(safe-area-inset-right));height:20px;line-height:20px;padding:0 6px;border-radius:6px;background:rgb(230,120,40);color:#eceff4;font:bold 12px -apple-system,Helvetica,sans-serif">UAT</div>
+             right, inside the safe area), shown only on the UAT site by the script in <head> (Alex, Nov 2026).
+             Its line height is inside font:, which would undo one set on its own: the text sat too high. -->
+        <div id="wordle-splash-uat" style="display:none;position:absolute;top:calc(16px + env(safe-area-inset-top));right:calc(16px + env(safe-area-inset-right));height:20px;padding:0 6px;border-radius:6px;background:rgb(230,120,40);color:#eceff4;font:bold 12px/20px -apple-system,Helvetica,sans-serif">UAT</div>
     </div>
     <style>.wordle-uat #wordle-splash-uat { display: block !important; }</style>
 
