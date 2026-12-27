@@ -766,7 +766,7 @@ function show_infobox() {
         // spare history entry that the game stepped back off (Safari's flicker) (Dec 2026).
         window.wordleOwnBox = function (event) {
             var t = event && event.target;
-            return !!(t && t.closest && t.closest("#wordle-auth, #wordle-share-box, #wordle-other-tab, #wordle-old-tab"));
+            return !!(t && t.closest && t.closest("#wordle-auth, #wordle-share-box, #wordle-other-tab, #wordle-old-tab, #wordle-owner-link"));
         };
         document.addEventListener("touchstart", function (event) {
             var touch = wordleOwnBox(event) ? null : event.touches && event.touches[0];
@@ -810,6 +810,67 @@ function show_infobox() {
             if (Date.now() - wordleSayHandled < 1000) return;  // the same tap, already said
             if (t && wordleOnTarget(t, event.clientX, event.clientY)) wordleSay(t[4]);
         }, true);
+
+        // The Account screen's Owner page button (gui.py publish_owner_link) is a real link, laid unseen over
+        // the drawn one, so a computer's right-click offers "Open in New Tab" and a Cmd-click works (Alex,
+        // Dec 2026). A plain click opens it in place of the game, except in the home-screen app: there it goes
+        // to Safari, which only an address starting with x-safari- does (a plain new tab opens inside the
+        // app). Apple doesn't document that, so if the app is still in front 3 s later, it opens here after all.
+        (function () {
+            var link = null, spot = null, page = "";
+            function place() {
+                var canvas = document.getElementById("canvas");
+                if (!link || !spot || !canvas) return;
+                var box = canvas.getBoundingClientRect(), x = box.width / canvas.width, y = box.height / canvas.height;
+                link.style.left = (box.left + spot[0] * x) + "px";
+                link.style.top = (box.top + spot[1] * y) + "px";
+                link.style.width = (spot[2] * x) + "px";
+                link.style.height = (spot[3] * y) + "px";
+            }
+            function toSafari() {
+                var left = false, leave = window.onbeforeunload;
+                function gone() { left = true; }
+                window.onbeforeunload = null;
+                link.href = "x-safari-" + new URL(page, location.href).href;
+                window.addEventListener("blur", gone);
+                window.addEventListener("pagehide", gone);
+                document.addEventListener("visibilitychange", gone);
+                setTimeout(function () { if (link) link.href = page; }, 0);  // (once this tap has used it)
+                setTimeout(function () {
+                    window.removeEventListener("blur", gone);
+                    window.removeEventListener("pagehide", gone);
+                    document.removeEventListener("visibilitychange", gone);
+                    if (left || document.visibilityState !== "visible") window.onbeforeunload = leave;
+                    else location.assign(page);
+                }, 3000);
+            }
+            window.wordleOwnerLink = function (json) {  // [x, y, width, height, address] in canvas pixels, or ""
+                spot = json ? JSON.parse(json) : null;
+                if (!spot) { if (link) link.remove(); link = null; return; }
+                page = spot[4];
+                if (!link) {
+                    link = document.createElement("a");
+                    link.id = "wordle-owner-link";
+                    link.tabIndex = -1;  // (keys stay with the game)
+                    link.setAttribute("aria-label", "Owner page");
+                    link.style.cssText = "position:fixed;z-index:20;touch-action:auto;outline:none;border-radius:10px";
+                    link.addEventListener("pointerenter", function (event) {  // (the game no longer sees the mouse)
+                        if (event.pointerType === "mouse") link.style.background = "rgba(255,255,255,0.08)";
+                    });
+                    link.addEventListener("pointerleave", function () { link.style.background = ""; });
+                    link.addEventListener("click", function (event) {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;  // (a new tab)
+                        if (navigator.standalone === true || /[?&]standalone=1(&|$)/.test(location.search)) toSafari();
+                        else window.onbeforeunload = null;  // (pygbag's: a computer would ask "Leave site?")
+                    });
+                    document.body.appendChild(link);
+                }
+                link.href = page;
+                place();
+            };
+            window.addEventListener("resize", function () { setTimeout(place, 0); });
+            setInterval(place, 500);  // (a canvas moved without a resize)
+        })();
 
         // One tab at a time: every tab keeps its own copy of the saved games and writes it back, so two
         // tabs of the game would overwrite each other (a sign-out in one undone by the other). The newest
